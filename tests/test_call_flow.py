@@ -609,3 +609,69 @@ async def test_tts_failure_does_not_ring(
         )
     assert pushes == []
     assert not setup.runtime_data.calls
+
+
+async def test_app_started_open_call(
+    hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
+) -> None:
+    """The app calls Home Assistant; the conversation stays open until silence."""
+    client = await hass_client_no_auth()
+    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    headers = {"Authorization": f"Bearer {access}"}
+    device_id = "11111111-2222-3333-4444-555555555555"
+    contexts: list = []
+    turns = {"n": 0}
+
+    async def assistant(hass, *, event_callback, stt_stream, context, **kwargs):
+        turns["n"] += 1
+        contexts.append(context)
+        event_callback(PipelineEvent(PipelineEventType.RUN_START, {}))
+        async for _chunk in stt_stream:
+            break
+        said = "how many lights are on" if turns["n"] == 1 else ""
+        event_callback(PipelineEvent(PipelineEventType.STT_END, {"stt_output": {"text": said}}))
+        if said:
+            event_callback(
+                PipelineEvent(
+                    PipelineEventType.INTENT_END,
+                    {
+                        "intent_output": {
+                            "continue_conversation": False,
+                            "response": {"speech": {"plain": {"speech": "3 lights are on."}}},
+                        }
+                    },
+                )
+            )
+            event_callback(PipelineEvent(PipelineEventType.TTS_END, {"tts_output": {"token": "t"}}))
+        else:
+            event_callback(PipelineEvent(PipelineEventType.ERROR, {"code": "stt-no-text-recognized"}))
+        event_callback(PipelineEvent(PipelineEventType.RUN_END, {}))
+
+    log: list = []
+    with (
+        patch(
+            "homeassistant.components.assist_satellite.entity.async_pipeline_from_audio_stream",
+            assistant,
+        ),
+        patch("homeassistant.components.tts.async_get_stream", return_value=FakeStream()),
+    ):
+        resp = await client.post("/api/callback/calls", headers=headers, json={"device_id": device_id})
+        assert resp.status == 201
+        call_id = (await resp.json())["call_id"]
+
+        # Only one call at a time.
+        resp = await client.post("/api/callback/calls", headers=headers, json={"device_id": device_id})
+        assert resp.status == 409
+
+        await asyncio.wait_for(_phone(client, access, call_id, log), 10)
+        await hass.async_block_till_done()
+
+    assert turns["n"] == 3  # one question, then two silent turns
+    assert log.count("listen") == 3
+    assert "audio_start" in log  # the answer was spoken
+    assert log[-1] == "hangup"
+    assert all(c.user_id == hass_admin_user.id for c in contexts)
+    assert not setup.runtime_data.calls
+
+    resp = await client.post("/api/callback/calls", headers=headers, json={"device_id": "nope-nope"})
+    assert resp.status == 404

@@ -24,6 +24,11 @@ info:
     6. Either side ends the call: `hangup`, or closing the socket after
        `ready`. Before `ready`, a closed socket does not end the call.
 
+    Calls the app starts (`POST /api/callback/calls`) skip steps 1 and 2:
+    the app connects right away and sends `ready`. They stay open across
+    turns until the user hangs up or stays silent twice in a row, when
+    Home Assistant sends `hangup`.
+
     Binary frames in both directions are raw PCM, signed 16-bit little
     endian. Microphone audio is always 16 kHz mono; playback audio uses the
     format announced in `audio_start`.

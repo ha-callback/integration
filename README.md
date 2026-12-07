@@ -206,6 +206,15 @@ Add `extra_system_prompt` for more instructions. The conversation continues
 while the agent asks follow-up questions, then the call ends. Full example:
 [`examples/ac_left_on_llm.yaml`](examples/ac_left_on_llm.yaml).
 
+## Call Home Assistant from the app
+
+**Talk to Home Assistant** in the app calls your Home Assistant's assistant: the
+phone's Assist pipeline, set in its "Assistant" setting. Ask anything it can do,
+e.g. "how many lights are on?" or "turn off the kitchen". It keeps listening
+after each answer, and the call ends when you hang up or stay quiet twice in a row.
+The assistant runs as the Home Assistant user the phone signed in as. With an
+AI agent that can control Home Assistant, it knows about every entity you've exposed to Assist.
+
 ## How it works
 
 - **Ringing**: the integration asks the phone's push relay to ring it. The relay

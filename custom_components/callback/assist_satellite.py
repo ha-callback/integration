@@ -31,14 +31,14 @@ from homeassistant.components.assist_satellite import (
     AssistSatelliteEntityDescription,
     AssistSatelliteEntityFeature,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .apns import APNsError
-from .call import CallEndedError, CallSession
+from .call import CallEndedError, CallError, CallSession
 from .const import (
     AUDIO_CHANNELS,
     AUDIO_RATE,
@@ -59,8 +59,13 @@ from .push import async_ring
 
 _LOGGER = logging.getLogger(__name__)
 
-# Most turns we allow in one start_conversation call, as a safety net.
+# Most turns we allow in one call, as a safety net.
 MAX_TURNS = 10
+MAX_OPEN_TURNS = 50
+# Seconds the phone gets to connect after starting a call itself.
+APP_CALL_CONNECT_TIMEOUT = 30
+# An open call ends after this many turns in a row without speech.
+MAX_SILENT_TURNS = 2
 
 
 @dataclass
@@ -135,6 +140,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         self._tts_tasks: set[asyncio.Task] = set()
         self._continue_conversation = False
         self._pipeline_error = False
+        self._heard_speech = False
 
     async def async_added_to_hass(self) -> None:
         """Register with runtime data."""
@@ -371,20 +377,74 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         pcm, rate, width, channels = await async_decode_tts(stream)
         await call.async_play_pcm(pcm, rate, width, channels)
 
-    async def _async_conversation(self, call: CallSession, single_turn: bool) -> None:
-        """Listen, run the pipeline, speak the reply; repeat while asked to."""
+    async def async_start_app_call(self) -> CallSession:
+        """The phone called Home Assistant: an open conversation with the assistant.
+
+        No push is needed (the app is open); the call starts when the app
+        connects and sends ready. It runs until the user hangs up or stays
+        silent, whatever the agent's continue_conversation says.
+        """
+        if self._call is not None and not self._call.ended:
+            raise HomeAssistantError(f"{self._device.name} is already on a call")
+        await self._async_cancel_conversation()
+        data = self._entry.runtime_data
+        call = CallSession(
+            self.hass,
+            uuid.uuid4().hex,
+            self._device.device_id,
+            answer_timeout=APP_CALL_CONNECT_TIMEOUT,
+        )
+        call.add_end_listener(self._on_call_ended)
+        data.calls[call.call_id] = call
+        self._call = call
+        self._conversation_task = self._entry.async_create_background_task(
+            self.hass, self._async_app_call(call), f"{self.entity_id} app call"
+        )
+        return call
+
+    async def _async_app_call(self, call: CallSession) -> None:
         try:
-            for _ in range(MAX_TURNS):
+            await call.async_wait_answered()
+        except CallError:
+            return
+        self.async_write_ha_state()
+        self._conversation_id = None  # a fresh conversation for each call
+        await self._async_conversation(call, single_turn=False, open_ended=True)
+
+    async def _async_conversation(
+        self, call: CallSession, single_turn: bool, open_ended: bool = False
+    ) -> None:
+        """Listen, run the pipeline, speak the reply; repeat while asked to.
+
+        open_ended (calls the user started): keep going until they hang up or
+        say nothing MAX_SILENT_TURNS times in a row.
+        """
+        silent_turns = 0
+        device = self._entry.runtime_data.devices.get(call.device_id)
+        try:
+            for _ in range(MAX_OPEN_TURNS if open_ended else MAX_TURNS):
                 self._continue_conversation = False
                 self._pipeline_error = False
+                self._heard_speech = False
+                # Run the assistant as the user the phone signed in as.
+                context = Context(user_id=device.user_id) if device else None
                 call.start_listening()
                 try:
-                    await self.async_accept_pipeline_from_satellite(call.audio_stream())
+                    await self.async_accept_pipeline_from_satellite(
+                        call.audio_stream(), context=context
+                    )
                 finally:
                     call.stop_listening()
                 if self._tts_tasks:
                     await asyncio.gather(*self._tts_tasks, return_exceptions=True)
-                if single_turn or self._pipeline_error or not self._continue_conversation:
+                if single_turn:
+                    break
+                if open_ended:
+                    silent_turns = 0 if self._heard_speech else silent_turns + 1
+                    if silent_turns >= MAX_SILENT_TURNS:
+                        break
+                    continue
+                if self._pipeline_error or not self._continue_conversation:
                     break
         except CallEndedError:
             pass
@@ -397,7 +457,10 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             if self._conversation_task is asyncio.current_task():
                 self._conversation_task = None
             if call.active:
-                self._linger(call)
+                if open_ended:
+                    await call.async_hangup("done")
+                else:
+                    self._linger(call)
 
     # ------------------------------------------------------------------
     # Pipeline events
@@ -408,11 +471,11 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         call = self._call
         data = event.data or {}
         if event.type is PipelineEventType.STT_END:
+            text = (data.get("stt_output") or {}).get("text", "")
+            self._heard_speech = bool(text and text.strip())
             if call is not None:
                 call.stop_listening()
-                call.send_transcript(
-                    "user", (data.get("stt_output") or {}).get("text", "")
-                )
+                call.send_transcript("user", text)
         elif event.type is PipelineEventType.INTENT_END:
             output = data.get("intent_output") or {}
             self._continue_conversation = bool(output.get("continue_conversation"))

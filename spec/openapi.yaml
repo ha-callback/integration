@@ -148,6 +148,44 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/NotSetUp" }
+  /api/callback/calls:
+    post:
+      operationId: startCall
+      summary: Call Home Assistant from the app (open conversation)
+      description: |
+        Starts an open-ended call with the phone's assistant (its Assist
+        pipeline and conversation agent): no push and no ringing. Connect to
+        the returned call's WebSocket and send `ready` within 30 seconds. The
+        call continues turn after turn until the user hangs up or says
+        nothing twice in a row. The assistant runs as the user the phone
+        signed in as.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id: { type: string }
+      responses:
+        "201":
+          description: Call created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [call_id]
+                properties:
+                  call_id: { $ref: "#/components/schemas/CallId" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: The phone is already on a call
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Message" }
+        "503": { $ref: "#/components/responses/NotSetUp" }
   /api/callback/calls/{call_id}/decline:
     post:
       operationId: declineCall

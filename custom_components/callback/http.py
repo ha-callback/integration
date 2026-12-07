@@ -23,6 +23,7 @@ from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.components.http.data_validator import RequestDataValidator
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
@@ -32,6 +33,7 @@ from .const import (
     DOMAIN,
     SIGNAL_DEVICE_ADDED,
     URL_CALL_WS,
+    URL_CALLS,
     URL_DECLINE,
     URL_DEVICE,
     URL_DEVICES,
@@ -55,6 +57,7 @@ def async_register_views(hass: HomeAssistant) -> None:
         PairView,
         DevicesView,
         DeviceView,
+        StartCallView,
         DeclineCallView,
         CallWebSocketView,
     ):
@@ -284,6 +287,33 @@ class DeviceView(HomeAssistantView):
             )
         entry.runtime_data.devices.async_remove(device_id)
         return self.json_message("Removed")
+
+
+class StartCallView(HomeAssistantView):
+    """The app calls Home Assistant: an open conversation with the assistant."""
+
+    url = URL_CALLS
+    name = "api:callback:calls"
+
+    @RequestDataValidator(vol.Schema({vol.Required("device_id"): str}))
+    async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
+        """Start the call; the app then connects to the call's WebSocket."""
+        hass = request.app[KEY_HASS]
+        if (entry := get_loaded_entry(hass)) is None:
+            return _not_ready()
+        device = entry.runtime_data.devices.get(data["device_id"])
+        if device is None:
+            return self.json_message("Unknown device", HTTPStatus.NOT_FOUND)
+        if not _may_use(request[KEY_HASS_USER], device):
+            return self.json_message("Not your device", HTTPStatus.FORBIDDEN)
+        satellite = entry.runtime_data.satellites.get(device.device_id)
+        if satellite is None:
+            return self.json_message("Phone not ready", HTTPStatus.SERVICE_UNAVAILABLE)
+        try:
+            call = await satellite.async_start_app_call()
+        except HomeAssistantError as err:
+            return self.json_message(str(err), HTTPStatus.CONFLICT)
+        return self.json({"call_id": call.call_id}, HTTPStatus.CREATED)
 
 
 class DeclineCallView(HomeAssistantView):

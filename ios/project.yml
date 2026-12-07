@@ -30,6 +30,9 @@ targets:
       path: AssistCall/Info.plist
       properties:
         CFBundleDisplayName: Assist Call
+        # Your deployed push relay (relay/). Empty = Home Assistant pushes
+        # directly with its own APNs key ("own build" mode in the integration).
+        AssistCallRelayURL: "https://relay.example.com"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [voip, audio]

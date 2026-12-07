@@ -61,6 +61,7 @@ final class AppState: ObservableObject {
         await HAClient.unregister()
         if let s = await TokenStore.shared.current { await LoginAPI.revoke(s) }
         await TokenStore.shared.set(nil)
+        RelayClient.clearCache()
         session = nil
         registration = "Not registered"
     }

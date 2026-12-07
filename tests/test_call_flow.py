@@ -312,6 +312,10 @@ async def test_config_flow(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
+    assert result["type"] == "menu"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "own_app"}
+    )
     base = {"team_id": "ABCDE12345", "key_id": "KEY1234567", "bundle_id": "a.b.c"}
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {**base, "private_key": "garbage"}
@@ -404,3 +408,93 @@ async def test_start_conversation_multi_turn(
     # Announcement plus one spoken reply per turn.
     assert log.count("audio_start") == 3
     assert log[-1] == "hangup"
+
+
+async def test_config_flow_app_store(hass: HomeAssistant) -> None:
+    """The App Store option needs no Apple credentials."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    with patch("custom_components.assist_call.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "app_store"}
+        )
+    assert result["type"] == "create_entry"
+    assert result["data"] == {}
+    with patch("custom_components.assist_call.async_unload_entry", return_value=True):
+        await hass.config_entries.async_remove(result["result"].entry_id)
+
+
+async def test_ring_via_relay(
+    hass: HomeAssistant, hass_admin_user, hass_client_no_auth, aioclient_mock
+) -> None:
+    """App Store mode: HA posts to the phone's relay; a dead token is dropped."""
+    await async_process_ha_core_config(hass, {"external_url": EXTERNAL_URL})
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={"linger": 0})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.apns is None
+
+    client = await hass_client_no_auth()
+    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    device_id = "11111111-2222-3333-4444-555555555555"
+    resp = await client.post(
+        "/api/assist_call/devices",
+        headers={"Authorization": f"Bearer {access}"},
+        json={
+            "device_id": device_id,
+            "name": "Test iPhone",
+            "push_url": "https://relay.example.com/v1/call",
+            "relay_token": "v1.sealed",
+        },
+    )
+    assert resp.status == 200
+
+    aioclient_mock.post(
+        "https://relay.example.com/v1/call",
+        status=410,
+        json={"reason": "Unregistered"},
+    )
+    with (
+        patch.object(
+            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+        ),
+        pytest.raises(HomeAssistantError, match="Could not ring"),
+    ):
+        await hass.services.async_call(
+            "assist_satellite",
+            "announce",
+            {"entity_id": SATELLITE, "message": "hello"},
+            blocking=True,
+        )
+
+    assert aioclient_mock.call_count == 1
+    sent = aioclient_mock.mock_calls[0][2]
+    assert sent["relay_token"] == "v1.sealed"
+    assert len(sent["call_id"]) == 32
+    assert sent["ring_timeout"] == 30
+    assert entry.runtime_data.devices.get(device_id).relay_token is None
+    assert not entry.runtime_data.calls
+
+
+async def test_registration_rejects_http_push_url(
+    hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
+) -> None:
+    """Relays must be HTTPS."""
+    client = await hass_client_no_auth()
+    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    resp = await client.post(
+        "/api/assist_call/devices",
+        headers={"Authorization": f"Bearer {access}"},
+        json={
+            "device_id": "11111111-2222-3333-4444-555555555555",
+            "name": "x",
+            "push_url": "http://169.254.169.254/latest",
+            "relay_token": "v1.x",
+        },
+    )
+    assert resp.status == 400

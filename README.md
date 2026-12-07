@@ -6,7 +6,10 @@ with its own speech-to-text.
 
 ```
 automation ──► assist_satellite.ask_question ──► Assist Call integration
-                                                     │ VoIP push (APNs, direct from HA)
+                                                     │ relay token + call id
+                                                     ▼
+                                     your push relay (holds the APNs key)
+                                                     │ VoIP push via APNs
                                                      ▼
                                      iPhone rings (CallKit), you answer
                                                      │ WebSocket: /api/assist_call/calls/<id>/ws
@@ -15,39 +18,75 @@ automation ──► assist_satellite.ask_question ──► Assist Call integra
                      Assist pipeline (STT → answer matching / conversation agent → TTS)
 ```
 
-It has two parts:
+It has three parts:
 
-| Part | Where | What it does |
+| Part | Who runs it | What it does |
 | --- | --- | --- |
-| `custom_components/assist_call` | Home Assistant | A custom integration. Each paired phone becomes an **Assist satellite** entity, so the built-in actions `assist_satellite.announce`, `assist_satellite.ask_question` and `assist_satellite.start_conversation` call the phone. It sends the VoIP push itself; no relay server. |
-| `ios/` | Your iPhone | A SwiftUI app with PushKit + CallKit. Signs in with your Home Assistant username and password, or by scanning a QR code shown in Home Assistant. |
+| `ios/` | Your users, from the App Store | SwiftUI app with PushKit + CallKit. Signs in with a Home Assistant username and password, or by scanning a QR code shown in Home Assistant. |
+| `custom_components/assist_call` | Your users, in their Home Assistant (via HACS) | Custom integration. Each paired phone becomes an **Assist satellite** entity, so the built-in actions `assist_satellite.announce`, `ask_question` and `start_conversation` call the phone. |
+| `relay/` | You (the publisher) | Small stateless push relay that holds your APNs key, so it never ships with the app or the integration. |
 
 It is an integration, not an add-on, so it also works on Home Assistant
 Container and Core installs.
 
-## What you need
+## Why there is a relay
 
-- Home Assistant 2025.7 or newer (for `assist_satellite.ask_question`).
-- An Assist pipeline with speech-to-text and text-to-speech (for example Home
-  Assistant Cloud, or Whisper + Piper). Set it under Settings → Voice
-  assistants.
-- A paid Apple Developer account. VoIP pushes need an APNs key, and
-  PushKit does not work in the simulator, so test on a real iPhone.
-- If you want calls when you're away from home, the phone must reach Home
-  Assistant from outside (Home Assistant Cloud remote access, or your own
-  HTTPS URL). Set it under Settings → System → Network.
+Apple only accepts a VoIP push for your app if it is signed with your
+developer account's APNs key. That key can push to every app on your account,
+so it must not go to users. Instead:
 
-## Set up
+1. On launch the app sends its VoIP token to your relay (`POST /v1/register`).
+   It gets back a **relay token**: the VoIP token encrypted with a secret only
+   the relay knows.
+2. The app registers with the user's Home Assistant with the relay URL and
+   relay token, never the raw VoIP token.
+3. To ring the phone, Home Assistant posts `{relay_token, call_id, caller,
+   ring_timeout}` to the relay (`POST /v1/call`). The relay decrypts the token
+   and sends the VoIP push to Apple.
+
+The relay only ever sends that fixed call payload, never accepts a raw device
+token, and rings each phone at most 10 times per 10 minutes. A leaked relay
+token can ring only that one phone. It stores nothing, and never sees the call
+audio, which goes directly between the phone and Home Assistant.
+
+People who build the app themselves can skip the relay. Leave
+`AssistCallRelayURL` empty and choose **"My own build of the app"** when
+adding the integration. Home Assistant then signs pushes with their own key.
+
+## Publishing (you, once)
 
 ### 1. Apple developer portal
 
-1. **Identifiers** → register an App ID, e.g. `com.yourname.assistcall`, with
-   the **Push Notifications** capability.
-2. **Keys** → create a key with **Apple Push Notifications service (APNs)**.
-   Download the `.p8` file (you can only download it once) and note the
-   **Key ID** and your **Team ID** (top right of the portal).
+1. **Identifiers**: register an App ID, e.g. `com.yourname.assistcall`, with
+   **Push Notifications**.
+2. **Keys**: create a key with **Apple Push Notifications service (APNs)**.
+   Download the `.p8` file (you can only download it once), and note the **Key
+   ID** and your **Team ID**.
 
-### 2. iOS app
+### 2. Deploy the relay
+
+It is a single Docker container with no database. Any HTTPS host works:
+Google Cloud Run, Fly.io, a VPS behind Caddy, etc. (Cloudflare Workers can't be
+used, because APNs requires HTTP/2 to Apple.)
+
+```bash
+docker build -t assist-call-relay relay/
+```
+
+Environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `APNS_TEAM_ID`, `APNS_KEY_ID` | from step 1 |
+| `APNS_BUNDLE_ID` | your App ID's bundle id |
+| `APNS_PRIVATE_KEY` | contents of the `.p8` (use your host's secret store) |
+| `RELAY_SECRET` | 32+ random characters, e.g. `openssl rand -base64 48`. Keep it stable: changing it invalidates every relay token until the phones re-open the app. |
+| `PUBLIC_URL` | the relay's public HTTPS URL |
+
+The rate limiter is in memory, so run a single instance, or move it to Redis
+before scaling out. `GET /healthz` is the health check.
+
+### 3. Build the app
 
 ```bash
 brew install xcodegen
@@ -57,49 +96,64 @@ brew install xcodegen
 cd ios && xcodegen
 ```
 
-Open `AssistCall.xcodeproj`, then in the AssistCall target:
+In `ios/project.yml` set `AssistCallRelayURL` to the relay's URL, and set
+`PRODUCT_BUNDLE_IDENTIFIER` and your team. In Xcode the Push Notifications
+capability and the Voice over IP and Audio background modes are already set.
+Xcode builds use the APNs sandbox, and TestFlight and App Store builds use
+production. The app detects which, and the relay routes accordingly.
 
-- **Signing & Capabilities**: choose your team and set the bundle ID to the
-  App ID from step 1. Push Notifications and the Voice over IP / Audio
-  background modes are already in the project.
-- Run it on your iPhone.
+### 4. Publish the integration
 
-Builds run from Xcode use the APNs *sandbox*; TestFlight and App Store builds
-use *production*. The app detects which one it is and tells Home Assistant.
+Put this repository on GitHub. Users add it in HACS as a custom repository.
+Later you can submit it to the HACS default list, which requires GitHub
+releases and passing the HACS and hassfest validation actions.
 
-### 3. Home Assistant integration
+### App Store review checklist
 
-Copy `custom_components/assist_call` into your Home Assistant `config/custom_components/`
-folder (or add this repository to HACS as a custom repository), then restart
-Home Assistant.
+- **China**: Apple rejects apps that use CallKit in the China storefront.
+  Remove China from availability in App Store Connect.
+- **Reviewers need a working server.** Give them a demo Home Assistant
+  instance reachable from the internet, with the integration installed, a test
+  user, and a short video of a call. Use the review notes to explain that the
+  app only works with Home Assistant.
+- **VoIP background mode**: every VoIP push must show a call. The app always
+  reports one, even when it is signed out or busy, and ends it right away.
+- **Privacy**: you need a privacy policy URL. The relay receives each
+  phone's push token and IP address. Audio and voice never touch your servers.
+- **Name and branding**: Home Assistant is a trademark of the Open Home
+  Foundation. Don't present the app as official. "Assist Call for Home
+  Assistant" style naming and no Home Assistant logo is the usual approach.
+  Check their brand guidelines.
 
-Settings → Devices & services → Add integration → **Assist Call**, and enter:
+## Setting it up (your users)
 
-- Team ID, Key ID
-- App bundle ID (exactly as in Xcode)
-- the full contents of the `.p8` file
+What a user needs:
 
-Options (⋯ → Configure on the integration): caller name, ring time, and how long the line
-stays open after the last message so the next action in the same automation
-can reuse the call.
+- Home Assistant 2025.7 or newer, with an Assist pipeline that has speech-to-text and
+  text-to-speech (Home Assistant Cloud, or Whisper + Piper), set under
+  Settings → Voice assistants.
+- Remote access (Home Assistant Cloud or their own HTTPS URL) for calls away
+  from home.
 
-### 4. Sign the app in
+Steps:
 
-Either:
+1. Install **Assist Call** from HACS and restart Home Assistant.
+2. Settings → Devices & services → Add integration → **Assist Call** →
+   **"The Assist Call app from the App Store"**. There is nothing to enter.
+3. Install the app and sign in, either way:
+   - **QR code**: on the **Assist Call** device page press **New pairing
+     code** and scan the **Pairing QR code** with the app or the Camera app.
+     The code works once, expires after 10 minutes, and links the phone to
+     the user who pressed the button.
+   - **Username and password**: enter the Home Assistant URL and sign in.
+     Two-factor codes are supported.
+4. Allow microphone access. The phone appears as a device with an
+   `assist_satellite.<phone>` entity, **Assistant** and **Finished speaking
+   detection** selects, and a **Test call** button.
 
-- **QR code**: open the **Assist Call** device in Home Assistant, press
-  **New pairing code**, and scan the **Pairing QR code** image with the app
-  (or the iPhone Camera app). The code works once and expires after 10 minutes.
-  The phone is linked to the Home Assistant user who pressed the button.
-- **Username and password**: type your Home Assistant URL and sign in. Two-factor
-  codes work too.
-
-Allow microphone access when asked. The phone then shows up as a device with:
-
-- `assist_satellite.<phone>`: the entity your automations call
-- **Assistant** and **Finished speaking detection** selects: which Assist
-  pipeline to use for calls, and how long a pause ends your reply
-- **Test call** button
+Integration options (⋯ → Configure): caller name, ring time, and how long the
+line stays open after the last message so the next action in the same
+automation reuses the call.
 
 ## Use it in automations
 
@@ -142,10 +196,9 @@ error. Use `continue_on_error: true` and check `answer is defined`, as in the ex
 
 ## How it works
 
-- **Ringing**: the integration signs a JWT with your `.p8` key and sends a
-  VoIP push over HTTP/2 straight to Apple (`apns-push-type: voip`). The app
-  reports it to CallKit, so it rings like a normal call, including on the
-  lock screen.
+- **Ringing**: a VoIP push (`apns-push-type: voip`), sent by the relay, or by
+  Home Assistant itself for self-built apps. The app reports it to CallKit,
+  so it rings like a normal call, including on the lock screen.
 - **Audio**: when you answer, the app opens a WebSocket to
   `/api/assist_call/calls/<call_id>/ws` using its Home Assistant access token.
   Home Assistant sends TTS audio as 16 kHz PCM. When it's your turn the app
@@ -169,17 +222,25 @@ pip install pytest-homeassistant-custom-component h2==4.4.1 segno==1.6.6 hassil 
 ```
 
 ```bash
-pytest
+pytest tests
 ```
 
-The tests pair a phone by QR code, register it, and run `ask_question`
+```bash
+cd relay && pytest test_relay.py -p no:homeassistant -c /dev/null
+```
+
+The integration tests pair a phone by QR code, register it, and run `ask_question`
 against a simulated phone over the real WebSocket (APNs and the speech engines are stubbed).
 
 ## Known limits / next steps
 
 - **Android**: the server side does not depend on the platform. An Android app needs FCM
   high-priority data messages plus `ConnectionService` / a full-screen intent, and
-  an FCM sender in `apns.py`'s place. `platform: android` is already accepted at registration.
+  an FCM sender added to the relay. `platform: android` is already accepted at registration.
+- **Relay hardening**: anyone who knows a phone's raw VoIP token could get a
+  relay token for it. VoIP tokens are not public, but before launch consider
+  requiring an [App Attest](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity)
+  assertion on `/v1/register` so only your genuine app can register.
 - One call at a time per phone; a second call while one is active is rejected as busy.
 - Announcements from a media URL (not TTS) are fetched and played by the phone,
   which works for mp3/wav/m4a.

@@ -154,6 +154,10 @@ class DevicesView(HomeAssistantView):
                 vol.Optional("app_version"): str,
                 vol.Optional("voip_token"): vol.Any(None, vol.Match(r"^[0-9a-fA-F]+$")),
                 vol.Optional("sandbox", default=False): bool,
+                vol.Optional("push_url"): vol.Any(
+                    None, vol.All(str, vol.Match(r"^https://[^\s]+$"), vol.Length(max=512))
+                ),
+                vol.Optional("relay_token"): vol.Any(None, vol.All(str, vol.Length(max=1024))),
             }
         )
     )
@@ -179,6 +183,8 @@ class DevicesView(HomeAssistantView):
             voip_token=data.get("voip_token"),
             sandbox=data["sandbox"],
             refresh_token_id=request.get(KEY_HASS_REFRESH_TOKEN_ID),
+            push_url=data.get("push_url"),
+            relay_token=data.get("relay_token"),
         )
         is_new = store.async_upsert(device)
 

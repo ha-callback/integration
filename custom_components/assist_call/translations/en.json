@@ -2,8 +2,15 @@
   "config": {
     "step": {
       "user": {
-        "title": "Apple Push Notification service key",
-        "description": "Home Assistant rings your iPhone with a VoIP push sent straight to Apple. Create an APNs key (.p8) at developer.apple.com > Certificates, IDs & Profiles > Keys, and enter the bundle ID of your build of the Assist Call app.",
+        "title": "Which Assist Call app do you use?",
+        "menu_options": {
+          "app_store": "The Assist Call app from the App Store (recommended, nothing to enter)",
+          "own_app": "My own build of the app (needs my Apple APNs key)"
+        }
+      },
+      "own_app": {
+        "title": "Your own build of the app",
+        "description": "Only needed if you build the iPhone app yourself with your own Apple developer account. Create an APNs key (.p8) at developer.apple.com > Certificates, IDs & Profiles > Keys, and enter the bundle ID of your build.",
         "data": {
           "team_id": "Team ID",
           "key_id": "Key ID",
@@ -12,7 +19,7 @@
         }
       },
       "reconfigure": {
-        "title": "Replace the APNs key",
+        "title": "APNs key for a self-built app",
         "data": {
           "team_id": "Team ID",
           "key_id": "Key ID",
@@ -47,16 +54,24 @@
   },
   "entity": {
     "button": {
-      "new_pairing_code": { "name": "New pairing code" },
-      "test_call": { "name": "Test call" }
+      "new_pairing_code": {
+        "name": "New pairing code"
+      },
+      "test_call": {
+        "name": "Test call"
+      }
     },
     "image": {
-      "pairing_qr": { "name": "Pairing QR code" }
+      "pairing_qr": {
+        "name": "Pairing QR code"
+      }
     },
     "select": {
       "pipeline": {
         "name": "Assistant",
-        "state": { "preferred": "Preferred" }
+        "state": {
+          "preferred": "Preferred"
+        }
       },
       "vad_sensitivity": {
         "name": "Finished speaking detection",

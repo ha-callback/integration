@@ -70,14 +70,28 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
 
 
 class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Ask for the APNs key that is used to ring the phones."""
+    """Set up Assist Call."""
 
     VERSION = 1
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Enter APNs credentials."""
+        """Choose between the App Store app and a self-built app."""
+        return self.async_show_menu(
+            step_id="user", menu_options=["app_store", "own_app"]
+        )
+
+    async def async_step_app_store(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """App Store app: phones bring their own push relay details."""
+        return self.async_create_entry(title="Assist Call", data={})
+
+    async def async_step_own_app(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Self-built app: enter the APNs key to sign pushes here."""
         errors: dict[str, str] = {}
         if user_input is not None:
             errors = await self.hass.async_add_executor_job(_validate, user_input)
@@ -86,7 +100,7 @@ class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
                     title="Assist Call", data=_clean(user_input)
                 )
         return self.async_show_form(
-            step_id="user",
+            step_id="own_app",
             data_schema=self.add_suggested_values_to_schema(
                 _apns_schema(user_input or {}), user_input
             ),
@@ -96,7 +110,7 @@ class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Replace the APNs credentials."""
+        """Add or replace the APNs key for a self-built app."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:

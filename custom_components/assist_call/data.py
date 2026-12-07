@@ -44,9 +44,11 @@ class PhoneDevice:
     platform: str = "ios"
     model: str | None = None
     app_version: str | None = None
-    voip_token: str | None = None
+    voip_token: str | None = None  # raw APNs token (own-build mode)
     sandbox: bool = False
     refresh_token_id: str | None = None
+    push_url: str | None = None  # relay endpoint (App Store mode)
+    relay_token: str | None = None
 
 
 class DeviceStore:
@@ -97,9 +99,10 @@ class DeviceStore:
 
     @callback
     def async_clear_token(self, device_id: str) -> None:
-        """Forget a VoIP token APNs reported as dead."""
+        """Forget a push token APNs reported as dead."""
         if device := self._devices.get(device_id):
             device.voip_token = None
+            device.relay_token = None
             self._schedule_save()
 
 
@@ -176,7 +179,7 @@ class PairingManager:
 class AssistCallData:
     """Runtime data for the config entry."""
 
-    apns: APNsClient
+    apns: APNsClient | None  # only when the user configured their own APNs key
     devices: DeviceStore
     pairing: PairingManager
     calls: dict[str, CallSession] = field(default_factory=dict)

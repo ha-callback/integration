@@ -32,14 +32,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) -
     """Set up Assist Call."""
     devices = DeviceStore(hass)
     await devices.async_load()
-    entry.runtime_data = AssistCallData(
-        apns=APNsClient(
+    apns = None
+    if entry.data.get(CONF_PRIVATE_KEY):
+        # Own build of the app: Home Assistant signs pushes itself.
+        apns = APNsClient(
             hass,
             team_id=entry.data[CONF_TEAM_ID],
             key_id=entry.data[CONF_KEY_ID],
             private_key=entry.data[CONF_PRIVATE_KEY],
             bundle_id=entry.data[CONF_BUNDLE_ID],
-        ),
+        )
+    entry.runtime_data = AssistCallData(
+        apns=apns,
         devices=devices,
         pairing=PairingManager(hass),
     )
@@ -70,7 +74,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) 
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         data.pairing.async_clear(notify=False)
-        await data.apns.async_close()
+        if data.apns is not None:
+            await data.apns.async_close()
     return unloaded
 
 

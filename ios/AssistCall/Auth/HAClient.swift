@@ -28,7 +28,18 @@ enum HAClient {
             "app_version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
             "sandbox": APSEnvironment.isSandbox,
         ]
-        if let voipToken { body["voip_token"] = voipToken }
+        if let voipToken {
+            if let relay = try await RelayClient.registration(
+                voipToken: voipToken, sandbox: APSEnvironment.isSandbox
+            ) {
+                // App Store build: Home Assistant rings us through the relay.
+                body["push_url"] = relay.pushURL
+                body["relay_token"] = relay.relayToken
+            } else {
+                // Self-built: Home Assistant pushes directly with its own key.
+                body["voip_token"] = voipToken
+            }
+        }
         _ = try await HTTP.send(
             s.baseURL.appending(path: "api/assist_call/devices"), json: body, bearer: s.accessToken
         )

@@ -50,6 +50,7 @@ from .const import (
 )
 from .data import AssistCallConfigEntry, PhoneDevice
 from .entity import AssistCallEntity
+from .push import async_ring
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -168,10 +169,6 @@ class AssistCallSatellite(AssistCallEntity, AssistSatelliteEntity):
 
         data = self._entry.runtime_data
         device = data.devices.get(self._device.device_id) or self._device
-        if not device.voip_token:
-            raise HomeAssistantError(
-                f"{device.name} has no push token. Open the Assist Call app on it"
-            )
 
         ring_timeout = int(self._option(CONF_RING_TIMEOUT, DEFAULT_RING_TIMEOUT))
         call = CallSession(self.hass, uuid.uuid4().hex, device.device_id)
@@ -185,14 +182,15 @@ class AssistCallSatellite(AssistCallEntity, AssistSatelliteEntity):
             "ring_timeout": ring_timeout,
         }
         try:
-            await data.apns.async_send_voip(
-                device.voip_token, payload, sandbox=device.sandbox
-            )
+            await async_ring(self.hass, data, device, payload)
         except APNsError as err:
             call.async_end("push_failed")
             if err.token_is_dead:
                 data.devices.async_clear_token(device.device_id)
             raise HomeAssistantError(f"Could not ring {device.name}: {err}") from err
+        except HomeAssistantError:
+            call.async_end("push_failed")
+            raise
 
         self.async_write_ha_state()
         await call.async_wait_answered(ring_timeout + CONNECT_GRACE)

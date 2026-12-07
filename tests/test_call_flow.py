@@ -157,8 +157,13 @@ async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
     return access
 
 
-async def _phone(client, access: str, call_id: str, log: list) -> None:
-    """Behave like the iOS app after the user taps Answer."""
+async def _phone(
+    client, access: str, call_id: str, log: list, infos: list | None = None
+) -> None:
+    """Behave like the iOS app after the user taps Answer.
+
+    `infos` collects call_info messages (kept out of `log`).
+    """
     ws = await client.ws_connect(
         f"/api/callback/calls/{call_id}/ws",
         headers={"Authorization": f"Bearer {access}"},
@@ -173,6 +178,10 @@ async def _phone(client, access: str, call_id: str, log: list) -> None:
         if msg.type.name != "TEXT":
             break
         data = json.loads(msg.data)
+        if data["type"] == "call_info":
+            if infos is not None:
+                infos.append(data)
+            continue
         if data["type"] in ("stream_mic", "log"):
             continue
         log.append(data["type"])

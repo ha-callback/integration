@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from html import escape
 from http import HTTPStatus
 import logging
@@ -24,7 +25,7 @@ from homeassistant.components.http.data_validator import RequestDataValidator
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
@@ -48,6 +49,9 @@ from .entity import phone_device_info
 _LOGGER = logging.getLogger(__name__)
 
 CLIENT_NAME = "Callback"
+# How long registering a new phone waits for its satellite entity (2 s).
+NEW_ENTITY_WAIT_STEPS = 20
+NEW_ENTITY_WAIT_STEP = 0.1
 PLATFORMS = ["ios", "android", "macos", "visionos"]
 
 
@@ -72,6 +76,13 @@ def get_loaded_entry(hass: HomeAssistant) -> CallbackConfigEntry | None:
         if entry.state is ConfigEntryState.LOADED:
             return entry
     return None
+
+
+def satellite_entity_id(hass: HomeAssistant, device_id: str) -> str | None:
+    """The phone's assist satellite entity, the one actions target."""
+    return er.async_get(hass).async_get_entity_id(
+        "assist_satellite", DOMAIN, f"{device_id}-assist_satellite"
+    )
 
 
 def relay_url_for_phones(entry: CallbackConfigEntry) -> str | None:
@@ -201,7 +212,11 @@ class DevicesView(HomeAssistantView):
         user: User = request[KEY_HASS_USER]
         body: dict[str, Any] = {
             "devices": [
-                {"device_id": d.device_id, "name": d.name}
+                {
+                    "device_id": d.device_id,
+                    "name": d.name,
+                    "entity_id": satellite_entity_id(hass, d.device_id),
+                }
                 for d in entry.runtime_data.devices
                 if _may_use(user, d)
             ]
@@ -271,7 +286,16 @@ class DevicesView(HomeAssistantView):
             async_dispatcher_send(hass, SIGNAL_DEVICE_ADDED, device)
         # Existing entities read the push token from the store when calling.
 
-        return self.json({"device_id": device.device_id, "created": is_new})
+        entity_id = satellite_entity_id(hass, device.device_id)
+        for _ in range(NEW_ENTITY_WAIT_STEPS):
+            if entity_id is not None or not is_new:
+                break
+            # A new phone's entities are added in the background.
+            await asyncio.sleep(NEW_ENTITY_WAIT_STEP)
+            entity_id = satellite_entity_id(hass, device.device_id)
+        return self.json(
+            {"device_id": device.device_id, "created": is_new, "entity_id": entity_id}
+        )
 
 
 class DeviceView(HomeAssistantView):

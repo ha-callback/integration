@@ -46,7 +46,7 @@ from homeassistant.helpers.target import (
     async_extract_referenced_entity_ids,
 )
 
-from .call import CallSession
+from .call import CALL_TRIGGER, CallSession
 from .const import DOMAIN
 
 if TYPE_CHECKING:
@@ -333,6 +333,17 @@ async def _async_run(
 ) -> ServiceResponse:
     if sats is None:
         sats = _async_targets(hass, call)
+    # Calls placed below (and in tasks started from here) say which action.
+    token = CALL_TRIGGER.set(f"{call.domain}.{call.service}")
+    try:
+        return await _async_run_action(call, action, sats)
+    finally:
+        CALL_TRIGGER.reset(token)
+
+
+async def _async_run_action(
+    call: ServiceCall, action: Any, sats: list[CallbackSatellite]
+) -> ServiceResponse:
     is_question = call.service == "ask_question"
 
     if call.data["mode"] == MODE_EVERYONE:

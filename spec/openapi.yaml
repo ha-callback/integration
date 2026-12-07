@@ -109,10 +109,13 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [device_id, name]
+                      required: [device_id, name, entity_id]
                       properties:
                         device_id: { type: string }
                         name: { type: string }
+                        entity_id:
+                          type: [string, "null"]
+                          description: The phone's assist satellite entity (what actions target).
         "503": { $ref: "#/components/responses/NotSetUp" }
     post:
       operationId: registerDevice
@@ -134,12 +137,17 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [device_id, created]
+                required: [device_id, created, entity_id]
                 properties:
                   device_id: { type: string }
                   created:
                     type: boolean
                     description: True when the phone was new (entities were created).
+                  entity_id:
+                    type: [string, "null"]
+                    description: |
+                      The phone's assist satellite entity. For a new phone this
+                      waits up to 2 s for it to be added; null if it wasn't yet.
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404":

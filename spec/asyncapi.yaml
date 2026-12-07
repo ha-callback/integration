@@ -59,6 +59,7 @@ channels:
       listen: { $ref: "#/components/messages/listen" }
       stopListening: { $ref: "#/components/messages/stopListening" }
       transcript: { $ref: "#/components/messages/transcript" }
+      callInfo: { $ref: "#/components/messages/callInfo" }
       serverHangup: { $ref: "#/components/messages/serverHangup" }
       streamMic: { $ref: "#/components/messages/streamMic" }
       stopPlayback: { $ref: "#/components/messages/stopPlayback" }
@@ -84,6 +85,7 @@ operations:
       - $ref: "#/channels/call/messages/listen"
       - $ref: "#/channels/call/messages/stopListening"
       - $ref: "#/channels/call/messages/transcript"
+      - $ref: "#/channels/call/messages/callInfo"
       - $ref: "#/channels/call/messages/serverHangup"
       - $ref: "#/channels/call/messages/streamMic"
       - $ref: "#/channels/call/messages/stopPlayback"
@@ -221,6 +223,31 @@ components:
           type: { const: transcript }
           role: { type: string, enum: [assistant, user] }
           text: { type: string }
+    callInfo:
+      summary: Why the call was placed and which assistant answers (sent after ready)
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, trigger]
+        properties:
+          type: { const: call_info }
+          trigger:
+            type: string
+            description: |
+              The action that placed the call: `callback.announce`,
+              `callback.ask_question`, `callback.start_conversation`,
+              `assist_satellite.announce`, `assist_satellite.ask_question`,
+              `assist_satellite.start_conversation`, `test_call` (the Test call
+              button), `app` (the phone called Home Assistant) or `unknown`.
+          assistant:
+            type: object
+            description: The phone's assistant (Assist pipeline); missing if it couldn't be read.
+            properties:
+              name: { type: string }
+              language: { type: string }
+              conversation_agent: { type: [string, "null"] }
+              speech_to_text: { type: [string, "null"] }
+              text_to_speech: { type: [string, "null"] }
     serverHangup:
       summary: Home Assistant ended the call
       contentType: application/json

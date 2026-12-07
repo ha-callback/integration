@@ -38,7 +38,7 @@ from homeassistant.helpers.template import Template
 
 from .apns import APNsError
 from .audio import async_open_tts_stream, async_read_tts
-from .call import CallEndedError, CallError, CallSession
+from .call import CALL_TRIGGER, CallEndedError, CallError, CallSession
 from .const import (
     AUDIO_CHANNELS,
     AUDIO_RATE,
@@ -205,7 +205,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
     def _option(self, key: str, default: Any) -> Any:
         return self._entry.options.get(key, default)
 
-    async def async_start_ring(self) -> CallSession:
+    async def async_start_ring(self, trigger: str = "unknown") -> CallSession:
         """Return the current call (connected or ringing), or start ringing.
 
         Does not wait for an answer, so several phones can ring at once.
@@ -228,6 +228,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
                 self._option(CONF_BARGE_IN_SENSITIVITY, DEFAULT_BARGE_IN_SENSITIVITY)
             ),
         )
+        call.info = self._call_info(trigger)
         call.add_end_listener(self._on_call_ended)
         data.calls[call.call_id] = call
         self._call = call
@@ -251,9 +252,9 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         self.async_write_ha_state()
         return call
 
-    async def _async_get_call(self) -> CallSession:
+    async def _async_get_call(self, trigger: str) -> CallSession:
         """Return the connected call, ringing the phone if needed."""
-        call = await self.async_start_ring()
+        call = await self.async_start_ring(trigger)
         if not call.active:
             await call.async_wait_answered()
             self.async_write_ha_state()
@@ -328,7 +329,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         # Synthesize first: a TTS failure must not become a silent call.
         prepared = await self._async_prepare(announcement)
         greeting = await self._async_prepare_greeting()
-        call = await self._async_get_call()
+        call = await self._async_get_call("assist_satellite.announce")
         call.expect_reply = False
         try:
             await self._async_greet(call, greeting, prepared)
@@ -348,7 +349,11 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         # Synthesize first: a TTS failure must not become a silent call.
         prepared = await self._async_prepare(start_announcement)
         greeting = await self._async_prepare_greeting()
-        call = await self._async_get_call()
+        call = await self._async_get_call(
+            "assist_satellite.ask_question"
+            if self._ask_question_future is not None
+            else "assist_satellite.start_conversation"
+        )
         # The caller may answer while the question is still playing.
         call.expect_reply = True
         try:
@@ -426,6 +431,32 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             prepared.url = announcement.media_id
         return prepared
 
+    def _call_info(self, trigger: str) -> dict[str, Any]:
+        """What the app records about a call: why it was placed and which
+        assistant answers it. An action (see CALL_TRIGGER) names itself;
+        `trigger` is the fallback.
+        """
+        info: dict[str, Any] = {"trigger": CALL_TRIGGER.get() or trigger}
+        try:
+            pipeline = async_get_pipeline(self.hass, self._resolve_pipeline())
+        except Exception:  # noqa: BLE001 - the call works without it
+            return info
+
+        def name(entity_id: str | None) -> str | None:
+            if not entity_id:
+                return None
+            state = self.hass.states.get(entity_id)
+            return state.name if state else entity_id
+
+        info["assistant"] = {
+            "name": pipeline.name,
+            "language": pipeline.language,
+            "conversation_agent": name(pipeline.conversation_engine),
+            "speech_to_text": name(pipeline.stt_engine),
+            "text_to_speech": name(pipeline.tts_engine),
+        }
+        return info
+
     def _tts_failure_message(self, err: Exception) -> str:
         try:
             pipeline = async_get_pipeline(self.hass, self._resolve_pipeline())
@@ -489,6 +520,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
                 self._option(CONF_BARGE_IN_SENSITIVITY, DEFAULT_BARGE_IN_SENSITIVITY)
             ),
         )
+        call.info = self._call_info("app")
         call.add_end_listener(self._on_call_ended)
         data.calls[call.call_id] = call
         self._call = call

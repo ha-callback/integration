@@ -93,14 +93,19 @@ custom_components/callback/
                      ring-first vs everyone, the ask_question dialogue
   http.py            pairing, OAuth redirect, device registration, call API, WS;
                      GET devices sends `relay_url` only when phones need a relay
-                     (no own APNs key and a relay set), else phones send voip_token
+                     (no own APNs key and a relay set), else phones send voip_token;
+                     GET/POST devices also return the phone's satellite `entity_id`
+                     (a new phone's POST waits up to 2 s for it)
   push.py, apns.py   ringing through the relay, or directly via APNs
+  (call_info)        after `ready`, call.py sends `call_info` (trigger: the
+                     action that placed the call via the CALL_TRIGGER contextvar,
+                     plus the assistant pipeline's name/agent/STT/TTS/language)
   data.py, status.py, sensor.py, binary_sensor.py, button.py, select.py,
   image.py, diagnostics.py, entity.py
   services.yaml, strings.json, translations/en.json
 spec/openapi.yaml, spec/asyncapi.yaml   the app protocol (source of truth)
 examples/*.yaml                         example automations
-tests/                                  pytest, 50 tests
+tests/                                  pytest, 57 tests
 ```
 
 ## Options (Settings → Devices & services → Callback → Configure)

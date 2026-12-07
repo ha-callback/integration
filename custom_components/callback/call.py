@@ -11,6 +11,7 @@ import asyncio
 from collections import deque
 from collections.abc import AsyncIterable, AsyncIterator, Callable
 import contextlib
+from contextvars import ContextVar
 import json
 import logging
 import time
@@ -40,6 +41,10 @@ PHONE_LOG_LINES = 60
 PREROLL_BYTES = 32000 * 6 // 10
 # Ignore barge-in right after playback starts (echo settling, our own tone).
 
+
+# The action that is placing a call, e.g. "callback.ask_question", set by
+# whoever starts it so the phone can show why it was called.
+CALL_TRIGGER: ContextVar[str | None] = ContextVar("callback_call_trigger", default=None)
 
 class CallError(HomeAssistantError):
     """The call could not be completed."""
@@ -97,6 +102,8 @@ class CallSession:
         # Recent lines the app logged about the call (newest last).
         self.phone_log: deque[str] = deque(maxlen=PHONE_LOG_LINES)
         self.stats["barge_ins"] = 0
+        # Why the call was placed and which assistant answers, for the app.
+        self.info: dict[str, Any] = {}
 
         # Barge-in: while something plays and a reply is expected, microphone
         # audio goes through a speech detector instead of being dropped.
@@ -271,6 +278,8 @@ class CallSession:
         msg_type = msg.get("type")
         if msg_type == "ready":
             self.stats["phone_ready"] = True
+            if self.info:
+                self.send_json_background({"type": "call_info", **self.info})
             if self.barge_in:
                 # Keep the microphone streaming so we can hear interruptions.
                 self.send_json_background({"type": "stream_mic", "enabled": True})

@@ -66,34 +66,6 @@ _BASE = {
 
 ANNOUNCE_SCHEMA = vol.Schema({**_BASE, vol.Required("message"): cv.string})
 
-ANSWER_SCHEMA = vol.Schema(
-    {
-        vol.Required("id"): cv.string,
-        vol.Required("sentences"): vol.All(cv.ensure_list, [cv.string]),
-        # Said on the same call when this answer is heard (template).
-        vol.Optional("response"): cv.template,
-        # Run after the response (script syntax).
-        vol.Optional("action"): cv.SCRIPT_SCHEMA,
-    }
-)
-
-ASK_QUESTION_SCHEMA = vol.Schema(
-    {
-        **_BASE,
-        vol.Required("question"): cv.string,
-        vol.Optional("answers"): vol.All(cv.ensure_list, [ANSWER_SCHEMA]),
-        # What the question is about: context for answers handed to the assistant.
-        vol.Optional("entities"): cv.entity_ids,
-        # Say what was heard when the matched answer has no response.
-        vol.Optional("confirm", default=True): cv.boolean,
-        # Not understood: apologise and ask again, then list what to say.
-        vol.Optional("retry", default=True): cv.boolean,
-        # Said answers that match none of the sentences go to the phone's
-        # assistant (instead of asking again).
-        vol.Optional("fallback_to_assistant", default=False): cv.boolean,
-    }
-)
-
 SORRY_RETRY = "Sorry, I didn't get that."
 SORRY_STILL = "I still didn't get that."
 SORRY_GIVE_UP = "Sorry, I didn't get an answer."
@@ -134,6 +106,67 @@ def answer_hints(answers: list[dict[str, Any]]) -> str:
     if len(quoted) <= 1:
         return "".join(quoted)
     return f"{', '.join(quoted[:-1])} or {quoted[-1]}"
+
+
+def _drop_blanks(answer: Any) -> Any:
+    """The UI form leaves empty fields ("" response, blank sentence rows)."""
+    if not isinstance(answer, dict):
+        return answer
+    answer = {k: v for k, v in answer.items() if v not in (None, "", [])}
+    if isinstance(sentences := answer.get("sentences"), list):
+        answer["sentences"] = [x for x in sentences if not isinstance(x, str) or x.strip()]
+    return answer
+
+
+def _answer_id(answer: dict[str, Any]) -> dict[str, Any]:
+    """Answers made in the UI have no id: use the first sentence ("yes")."""
+    if not answer.get("id"):
+        answer = {**answer, "id": plain_sentence(answer["sentences"][0])}
+    return answer
+
+
+def _unique_ids(answers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ids = [answer["id"] for answer in answers]
+    if dupes := sorted({i for i in ids if ids.count(i) > 1}):
+        raise vol.Invalid(f"answers share the id {', '.join(dupes)}: give them ids")
+    return answers
+
+
+ANSWER_SCHEMA = vol.All(
+    _drop_blanks,
+    vol.Schema(
+        {
+            vol.Optional("id"): cv.string,
+            vol.Required("sentences"): vol.All(
+                cv.ensure_list, [cv.string], vol.Length(min=1)
+            ),
+            # Said on the same call when this answer is heard (template).
+            vol.Optional("response"): cv.template,
+            # Run after the response: a sequence of actions, as in a script.
+            vol.Optional("action"): cv.SCRIPT_SCHEMA,
+        }
+    ),
+    _answer_id,
+)
+
+ASK_QUESTION_SCHEMA = vol.Schema(
+    {
+        **_BASE,
+        vol.Required("question"): cv.string,
+        vol.Optional("answers"): vol.All(cv.ensure_list, [ANSWER_SCHEMA], _unique_ids),
+        # Not in the UI (use "Call and ask a question (AI)" for that), but
+        # still accepted: context for answers handed to the assistant.
+        vol.Optional("entities"): cv.entity_ids,
+        # Say what was heard when the matched answer has no response.
+        vol.Optional("confirm", default=True): cv.boolean,
+        # Not understood: apologise and ask again, then list what to say.
+        vol.Optional("retry", default=True): cv.boolean,
+        # Said answers that match none of the sentences go to the phone's
+        # assistant (instead of asking again).
+        vol.Optional("fallback_to_assistant", default=False): cv.boolean,
+    }
+)
+
 
 START_CONVERSATION_SCHEMA = vol.Schema(
     {

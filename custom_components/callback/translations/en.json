@@ -211,7 +211,7 @@
     },
     "ask_question": {
       "name": "Call and ask a question",
-      "description": "Calls the selected phones (all phones if none are selected), asks a question, then on the same call confirms what it heard and runs the matching answer's action. Answers that match no sentence can go to the phone's assistant.",
+      "description": "Calls the selected phones (all phones if none are selected), asks a question and listens for one of your answers. On the same call it says that answer's response and runs its actions. Answers it doesn't understand get \"Sorry, I didn't get that\" and the question again. Works with the built-in Assist agent; for an AI agent that controls devices itself, use \"Call and ask a question (AI)\".",
       "fields": {
         "question": {
           "name": "Question",
@@ -219,7 +219,7 @@
         },
         "answers": {
           "name": "Answers",
-          "description": "Possible answers: an id and example sentences, plus optionally a response to say (template) and an action to run when that answer is heard."
+          "description": "What can be said, each with a response to say and actions to run. Sentences use Assist's sentence syntax: [optional words], (one|or|other). The first sentence of each answer is offered as a hint when the question is asked again."
         },
         "mode": {
           "name": "Who gets the call",
@@ -229,39 +229,36 @@
           "name": "Preannounce",
           "description": "Play a short chime before speaking."
         },
-        "entities": {
-          "name": "Entities",
-          "description": "What the question is about. Answers handed to the assistant get these entities and their state as context."
-        },
         "confirm": {
           "name": "Confirm",
-          "description": "Say what was heard when the matched answer has no response of its own."
+          "description": "When the matched answer has no response, say what was heard (\"I heard 'yes'\")."
         },
         "retry": {
           "name": "Ask again",
           "description": "When the answer isn't understood: \"Sorry, I didn't get that\" and the question again, then \"I still didn't get that. You can say 'yes' or 'no'\" (from the first sentence of each answer), then give up."
-        },
-        "fallback_to_assistant": {
-          "name": "Hand other answers to the assistant",
-          "description": "Answers that are said but match none of the sentences go to the phone's assistant (with the question and entities as context) instead of asking again, e.g. \"dim them to 20%\"."
+        }
+      },
+      "sections": {
+        "options": {
+          "name": "Options"
         }
       }
     },
     "start_conversation": {
-      "name": "Call and start a conversation",
-      "description": "Calls the selected phones (all phones if none are selected), says the message, and lets the phone's AI conversation agent handle your answer, for example turning a device off.",
+      "name": "Call and ask a question (AI)",
+      "description": "Calls the selected phones (all phones if none are selected), asks a question, and lets the phone's AI conversation agent handle the reply: it acts on it with its own tools (\"yes, and close the blinds too\") and can ask follow-up questions. Needs an AI agent in the phone's Assistant select.",
       "fields": {
         "start_message": {
-          "name": "Message",
-          "description": "What to say first."
+          "name": "Question",
+          "description": "What to ask (or say) first."
         },
         "entities": {
           "name": "Entities",
-          "description": "What the call is about. Their names and current state are given to the AI agent so it can act on your answer (they must be exposed to Assist for it to control them)."
+          "description": "What the question is about. Their names and current state are given to the AI agent so it can act on the reply. They must be exposed to Assist for it to control them."
         },
         "extra_system_prompt": {
-          "name": "Extra system prompt",
-          "description": "Extra context for the AI agent."
+          "name": "Instructions",
+          "description": "Extra instructions for the AI agent, e.g. what to do if they say yes."
         },
         "mode": {
           "name": "Who gets the call",
@@ -270,6 +267,11 @@
         "preannounce": {
           "name": "Preannounce",
           "description": "Play a short chime before speaking."
+        }
+      },
+      "sections": {
+        "options": {
+          "name": "Options"
         }
       }
     }
@@ -286,6 +288,26 @@
         "first": "First turn only",
         "always": "Every turn",
         "never": "Never"
+      }
+    },
+    "answers": {
+      "fields": {
+        "sentences": {
+          "name": "Sentence",
+          "description": "What can be said for this answer, e.g. \"yes [please]\", \"turn [it|them] off\"."
+        },
+        "response": {
+          "name": "Response",
+          "description": "Said when this answer is heard, before the actions run. Templates work. Empty: say what was heard (see Confirm)."
+        },
+        "action": {
+          "name": "Actions",
+          "description": "Run after the response. As many as you like, including delays and conditions. Variables: answer.id, answer.sentence, answer.slots, question."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Returned in the response variable as id. Defaults to the first sentence without optional words (\"yes\")."
+        }
       }
     }
   }

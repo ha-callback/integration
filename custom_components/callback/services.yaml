@@ -30,52 +30,64 @@ ask_question:
   fields:
     question:
       required: true
-      example: "Nobody is home and the AC is on. Should I turn it off?"
+      example: "The bedroom lights are on. Should I turn them off?"
       selector:
         text:
     answers:
+      required: true
       example: |
-        - id: "yes"
-          sentences: ["yes [please]", "turn [it|them] off"]
+        - sentences: ["yes [please]", "turn [it|them] off"]
           response: "OK, turning them off."
           action:
             - action: light.turn_off
               target:
-                entity_id: light.bedroom_3_downlights
-        - id: "no"
-          sentences: ["no", "leave [it|them] on"]
+                entity_id: light.bedroom
+        - sentences: ["no", "leave [it|them] on"]
           response: "OK, leaving them on."
       selector:
         object:
-    entities:
-      example: light.bedroom_3_downlights
-      selector:
-        entity:
           multiple: true
-    confirm:
-      default: true
-      selector:
-        boolean:
-    retry:
-      default: true
-      selector:
-        boolean:
-    fallback_to_assistant:
-      default: false
-      selector:
-        boolean:
-    mode:
-      default: first
-      selector:
-        select:
-          translation_key: mode
-          options:
-            - first
-            - everyone
-    preannounce:
-      default: true
-      selector:
-        boolean:
+          translation_key: answers
+          label_field: sentences
+          description_field: response
+          fields:
+            sentences:
+              required: true
+              selector:
+                text:
+                  multiple: true
+            response:
+              selector:
+                text:
+            action:
+              selector:
+                action:
+            id:
+              selector:
+                text:
+    options:
+      collapsed: true
+      fields:
+        confirm:
+          default: true
+          selector:
+            boolean:
+        retry:
+          default: true
+          selector:
+            boolean:
+        mode:
+          default: first
+          selector:
+            select:
+              translation_key: mode
+              options:
+                - first
+                - everyone
+        preannounce:
+          default: true
+          selector:
+            boolean:
 
 start_conversation:
   target:
@@ -94,18 +106,22 @@ start_conversation:
         entity:
           multiple: true
     extra_system_prompt:
+      example: "If they say yes, also close the living room blinds."
       selector:
         text:
           multiline: true
-    mode:
-      default: first
-      selector:
-        select:
-          translation_key: mode
-          options:
-            - first
-            - everyone
-    preannounce:
-      default: true
-      selector:
-        boolean:
+    options:
+      collapsed: true
+      fields:
+        mode:
+          default: first
+          selector:
+            select:
+              translation_key: mode
+              options:
+                - first
+                - everyone
+        preannounce:
+          default: true
+          selector:
+            boolean:

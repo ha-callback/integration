@@ -229,3 +229,44 @@ def test_plain_sentence_and_hints() -> None:
         )
         == "'warmer', 'cooler' or 'leave it'"
     )
+
+
+async def test_answers_from_the_ui(hass: HomeAssistant, phone) -> None:
+    """As the UI form makes them: no ids, blank fields, several actions."""
+    client, access, recorded = phone
+    answers = [
+        {
+            "sentences": ["yes [please]", "turn [it|them] off", ""],
+            "response": "",
+            "action": [
+                {"action": "test.record", "data": {"step": 1, "answer": "{{ answer.id }}"}},
+                {"delay": {"milliseconds": 10}},
+                {"action": "test.record", "data": {"step": 2}},
+            ],
+        },
+        {"sentences": ["no"], "response": "OK, leaving them on.", "action": []},
+    ]
+    result, log, spoken = await _ask(hass, client, access, ["turn them off"], answers=answers)
+
+    assert result["id"] == "yes"  # from the first sentence
+    assert spoken == [QUESTION, 'I heard "turn them off".']  # blank response: confirm
+    assert [c.data["step"] for c in recorded] == [1, 2]
+    assert recorded[0].data["answer"] == "yes"
+
+
+async def test_duplicate_answer_ids_rejected(hass: HomeAssistant, phone) -> None:
+    """Two answers starting 'yes' need ids of their own."""
+    import voluptuous as vol
+
+    with pytest.raises(vol.Invalid, match="share the id yes"):
+        await hass.services.async_call(
+            DOMAIN,
+            "ask_question",
+            {
+                "entity_id": SATELLITE,
+                "question": QUESTION,
+                "answers": [{"sentences": ["yes"]}, {"sentences": ["yes [please]"]}],
+            },
+            blocking=True,
+            return_response=True,
+        )

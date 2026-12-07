@@ -184,18 +184,37 @@ tells the other phones to end their incoming call. If a phone couldn't
 connect while ringing (no network, for example), it rings until its own ring
 timeout runs out.
 
-## Confirm and act on the answer
+## Two ways to ask a question
 
-`callback.ask_question` can handle the answer itself, on the same call: give an
-answer a `response` (said back, can be a template) and an `action` (run
-afterwards). With no `response`, it confirms what it heard ("I heard
-\"yes please\"."). When it doesn't understand (silence, or words matching no
-answer) it says "Sorry, I didn't get that." and asks again, then "I still
-didn't get that. You can say 'yes' or 'no'." (the first sentence of each
-answer, without optional parts), then gives up. With
-`fallback_to_assistant: true`, words that match none of your answers, e.g.
-"dim them to 20%", go to the phone's assistant instead, together with the
-question and the `entities` you list, so it knows what "them" is.
+Both are in the automation and script editors' action picker, and both can be
+built entirely in the UI.
+
+| In the UI | Action | Who handles the answer |
+| --- | --- | --- |
+| **Call and ask a question** | `callback.ask_question` | Your answers: each has sentences, a response to say and actions to run. Works with the built-in Assist agent. |
+| **Call and ask a question (AI)** | `callback.start_conversation` | The phone's AI conversation agent, told about the entities you list. |
+
+### Call and ask a question
+
+Add answers with **Add** under **Answers**. Each answer opens a form:
+
+- **Sentence**: what can be said, one per row, e.g. `yes [please]`, `turn
+  [it|them] off` (`[optional]`, `(one|or|other)`).
+- **Response**: said on the same call when that answer is heard (templates
+  work). Empty: it says what it heard ("I heard \"yes please\".").
+- **Actions**: the standard action editor: as many steps as you like, with
+  delays, conditions and so on. They run after the response. Variables:
+  `answer.id`, `answer.sentence`, `answer.slots`, `question`.
+- **ID** (optional): what the response variable reports as `id`. It defaults
+  to the first sentence without optional words (`yes`).
+
+When it doesn't understand (silence, or words matching no answer) it says
+"Sorry, I didn't get that." and asks again, then "I still didn't get that.
+You can say 'yes' or 'no'." (the first sentence of each answer), then gives
+up. **Confirm**, **Ask again**, **Who gets the call** and **Preannounce** are
+under **Options**.
+
+In YAML:
 
 ```yaml
 - action: callback.ask_question
@@ -203,33 +222,38 @@ question and the `entities` you list, so it knows what "them" is.
     entity_id: assist_satellite.iphone
   data:
     question: It is 5pm and bedroom 3 downlights are on. Should we turn them off?
-    entities:
-      - light.bedroom_3_downlights
     answers:
-      - id: "yes"
-        sentences: ["yes [please]", "turn [it|them] off"]
+      - sentences: ["yes [please]", "turn [it|them] off"]
         response: OK, turning off the bedroom 3 downlights.
         action:
           - action: light.turn_off
             target:
               entity_id: light.bedroom_3_downlights
-      - id: "no"
-        sentences: ["no", "leave [it|them] on"]
+          - delay: "00:00:05"
+          - action: notify.notify
+            data:
+              message: Bedroom 3 downlights turned off.
+      - sentences: ["no", "leave [it|them] on"]
         response: OK, I'll leave them on.
 ```
 
-The response also reports `handled_by` (`answer`, `assistant` or none) and
-the `response` that was said. `confirm` and `retry` are on by default,
-`fallback_to_assistant` is off. Full example:
+The response also reports `handled_by` (`answer` or none) and the `response`
+that was said. Full example:
 [`examples/lights_left_on.yaml`](examples/lights_left_on.yaml).
 
-## Let the AI handle the answer
+(Older YAML still works: answers with an `id`, plus `entities` and
+`fallback_to_assistant: true`, which hands answers matching none of the
+sentences to the phone's assistant. They're not shown in the UI; use the AI
+version for that.)
+
+### Call and ask a question (AI)
 
 With an AI conversation agent (OpenAI, Anthropic, Google, Ollama, ...) set as
-the phone's assistant, `callback.start_conversation` asks the question and the
-agent acts on whatever you answer, e.g. "yes", "turn it off", or "leave it on
-but set it to 26". List the entities the call is about in `entities`: their names,
-current state and temperatures are given to the agent along with the question.
+the phone's assistant, this asks the question and the agent acts on whatever
+you answer, e.g. "yes", "turn it off", or "leave it on but set it to 26". Pick
+the **Entities** the question is about: their names, current state and
+temperatures are given to the agent along with the question. **Instructions**
+adds anything else the agent should know.
 
 ```yaml
 - action: callback.start_conversation
@@ -237,13 +261,17 @@ current state and temperatures are given to the agent along with the question.
     start_message: "Nobody is home and the living room AC is still on. Should I turn it off?"
     entities:
       - climate.living_room
+    extra_system_prompt: If they say yes, also close the living room blinds.
 ```
 
 The agent can only control entities exposed to Assist (Settings → Voice
 assistants → Expose); Callback logs a warning for listed entities that aren't.
-Add `extra_system_prompt` for more instructions. The conversation continues
-while the agent asks follow-up questions, then the call ends. Full example:
+The conversation continues while the agent asks follow-up questions, then the
+call ends. Full example:
 [`examples/ac_left_on_llm.yaml`](examples/ac_left_on_llm.yaml).
+
+In the editor, an action with no phone picked shows **No target set**: that
+means every paired phone gets the call.
 
 ## Call Home Assistant from the app
 

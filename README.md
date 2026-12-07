@@ -12,10 +12,10 @@ the **protocol specification**. The other parts live in their own repositories:
 
 | Repository | What it is |
 | --- | --- |
-| **ha-callback** (this one) | Custom integration + OpenAPI/AsyncAPI specs |
-| [ha-callback-ios](https://github.com/your-github-user/ha-callback-ios) | App for iPhone, iPad, Mac and Apple Vision Pro (SwiftUI) |
-| [ha-callback-android](https://github.com/your-github-user/ha-callback-android) | App for Android (Kotlin, Jetpack Compose) |
-| [ha-callback-relay](https://github.com/your-github-user/ha-callback-relay) | Push relay run by the app publisher; holds the Apple and Firebase keys |
+| **ha-callback/integration** (this one) | Custom integration + OpenAPI/AsyncAPI specs |
+| [ha-callback/ios](https://github.com/ha-callback/ios) | App for iPhone, iPad, Mac and Apple Vision Pro (SwiftUI) |
+| [ha-callback/android](https://github.com/ha-callback/android) | App for Android (Kotlin, Jetpack Compose) |
+| [ha-callback/relay](https://github.com/ha-callback/relay) | Push relay run by the app publisher; holds the Apple and Firebase keys |
 
 ```
 automation ──► callback.ask_question ──► Callback integration

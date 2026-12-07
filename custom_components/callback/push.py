@@ -12,13 +12,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .apns import APNsError
-from .data import AssistCallData, PhoneDevice
+from .data import CallbackData, PhoneDevice
 
 _LOGGER = logging.getLogger(__name__)
 
 
 async def async_ring(
-    hass: HomeAssistant, data: AssistCallData, device: PhoneDevice, payload: dict[str, Any]
+    hass: HomeAssistant, data: CallbackData, device: PhoneDevice, payload: dict[str, Any]
 ) -> None:
     """Send the VoIP push that makes the phone ring. Raises APNsError."""
     if device.push_url and device.relay_token:
@@ -27,7 +27,7 @@ async def async_ring(
         if data.apns is None:
             raise HomeAssistantError(
                 f"{device.name} runs a self-built app. Add your APNs key under "
-                "Assist Call > Reconfigure"
+                "Callback > Reconfigure"
             )
         extra = {"mac_alert": True} if device.platform == "macos" else {}
         await data.apns.async_send_voip(
@@ -35,7 +35,7 @@ async def async_ring(
         )
     else:
         raise HomeAssistantError(
-            f"{device.name} has no push token. Open the Assist Call app on it"
+            f"{device.name} has no push token. Open the Callback app on it"
         )
 
 

@@ -1,4 +1,4 @@
-# Assist Call for Home Assistant
+# Callback for Home Assistant
 
 Home Assistant calls your phone. It rings like a real call, speaks to you
 with Home Assistant's own text-to-speech, and listens to your answer with its
@@ -12,19 +12,19 @@ the **protocol specification**. The other parts live in their own repositories:
 
 | Repository | What it is |
 | --- | --- |
-| **assist-call-ha** (this one) | Custom integration + OpenAPI/AsyncAPI specs |
-| [assist-call-ios](https://github.com/your-github-user/assist-call-ios) | App for iPhone, iPad, Mac and Apple Vision Pro (SwiftUI) |
-| [assist-call-android](https://github.com/your-github-user/assist-call-android) | App for Android (Kotlin, Jetpack Compose) |
-| [assist-call-relay](https://github.com/your-github-user/assist-call-relay) | Push relay run by the app publisher; holds the Apple and Firebase keys |
+| **ha-callback** (this one) | Custom integration + OpenAPI/AsyncAPI specs |
+| [ha-callback-ios](https://github.com/your-github-user/ha-callback-ios) | App for iPhone, iPad, Mac and Apple Vision Pro (SwiftUI) |
+| [ha-callback-android](https://github.com/your-github-user/ha-callback-android) | App for Android (Kotlin, Jetpack Compose) |
+| [ha-callback-relay](https://github.com/your-github-user/ha-callback-relay) | Push relay run by the app publisher; holds the Apple and Firebase keys |
 
 ```
-automation ──► assist_call.ask_question ──► Assist Call integration
+automation ──► callback.ask_question ──► Callback integration
                                                │ relay token + call id
                                                ▼
                               push relay ──► APNs (VoIP) / FCM / APNs (Mac alert)
                                                ▼
                        phone rings (CallKit / Android Telecom), you answer
-                                               │ WebSocket /api/assist_call/calls/<id>/ws
+                                               │ WebSocket /api/callback/calls/<id>/ws
                    TTS audio (16 kHz PCM) ◄────┤────► microphone (16 kHz PCM)
                                                ▼
                Assist pipeline (STT → answer matching / conversation agent → TTS)
@@ -41,10 +41,10 @@ automation ──► assist_call.ask_question ──► Assist Call integration
 ## Install
 
 1. HACS → ⋮ → Custom repositories → add this repository as an *Integration*,
-   then install **Assist Call** and restart Home Assistant.
-   (Manual: copy `custom_components/assist_call` into `config/custom_components/`.)
-2. Settings → Devices & services → Add integration → **Assist Call**:
-   - **The Assist Call app from the App Store / Play Store**: nothing to enter.
+   then install **Callback** and restart Home Assistant.
+   (Manual: copy `custom_components/callback` into `config/custom_components/`.)
+2. Settings → Devices & services → Add integration → **Callback**:
+   - **The Callback app from the App Store / Play Store**: nothing to enter.
    - **My own build of the app**: only if you built the Apple app yourself
      with your own developer account. Enter that account's APNs key.
 3. Options (⋯ → Configure): caller name, ring time, and how long the line
@@ -55,7 +55,7 @@ automation ──► assist_call.ask_question ──► Assist Call integration
 
 In the app, either:
 
-- **QR code** (iPhone, iPad, Android): open the **Assist Call** device in
+- **QR code** (iPhone, iPad, Android): open the **Callback** device in
   Home Assistant, press **New pairing code**, and scan the **Pairing QR
   code**. The code works once, expires after 10 minutes, and links the phone
   to the Home Assistant user who pressed the button.
@@ -123,9 +123,9 @@ labels, or **no target at all, which means every paired phone**.
 
 | Action | Returns |
 | --- | --- |
-| `assist_call.announce` | `answered_by` (first) / `answered` list (everyone) |
-| `assist_call.ask_question` | `answered_by`, `id`, `sentence`, `slots` (first) / per-phone `responses` (everyone) |
-| `assist_call.start_conversation` | like `announce` |
+| `callback.announce` | `answered_by` (first) / `answered` list (everyone) |
+| `callback.ask_question` | `answered_by`, `id`, `sentence`, `slots` (first) / per-phone `responses` (everyone) |
+| `callback.start_conversation` | like `announce` |
 
 `mode` decides who gets the call:
 
@@ -140,7 +140,7 @@ automations can branch on it:
 
 ```yaml
 # Ask whoever picks up first, on any paired phone.
-- action: assist_call.ask_question
+- action: callback.ask_question
   data:
     question: "Nobody is home and the AC is on. Should I turn it off?"
     answers:
@@ -161,7 +161,7 @@ automations can branch on it:
 
 ```yaml
 # Two specific phones, each asked separately.
-- action: assist_call.ask_question
+- action: callback.ask_question
   target:
     entity_id: [assist_satellite.alex_iphone, assist_satellite.sam_iphone]
   data:
@@ -230,8 +230,8 @@ releases. Tag them `vX.Y.Z` to match `manifest.json`.
 
 ## Limits
 
-- One call at a time per phone. An automation that targets a phone already on an
-  Assist Call reuses that call; a call from elsewhere is rejected as busy.
+- One call at a time per phone. An automation that targets a phone already on a
+  Callback call reuses that call; a call from elsewhere is rejected as busy.
 - If a phone can't connect while ringing (no network), it rings until its
   own ring timeout even when another phone has answered.
 - Non-TTS announcements (a media URL) are downloaded and played by the phone.

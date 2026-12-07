@@ -9,7 +9,7 @@ import yaml
 
 ROOT = Path(__file__).parent.parent
 SPEC = ROOT / "spec"
-COMPONENT = ROOT / "custom_components" / "assist_call"
+COMPONENT = ROOT / "custom_components" / "callback"
 
 
 def _asyncapi_types(operation: str) -> set[str]:

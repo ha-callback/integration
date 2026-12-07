@@ -11,13 +11,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_DEVICE_ADDED
-from .data import AssistCallConfigEntry, PhoneDevice
-from .entity import AssistCallEntity
+from .data import CallbackConfigEntry, PhoneDevice
+from .entity import CallbackEntity
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AssistCallConfigEntry,
+    entry: CallbackConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up selects."""
@@ -33,19 +33,19 @@ async def async_setup_entry(
         _add(device)
 
 
-class PhonePipelineSelect(AssistCallEntity, AssistPipelineSelect):
+class PhonePipelineSelect(CallbackEntity, AssistPipelineSelect):
     """Which Assist pipeline (STT/agent/TTS) to use on calls."""
 
     def __init__(self, hass: HomeAssistant, device: PhoneDevice) -> None:
         """Initialize."""
-        AssistCallEntity.__init__(self, device)
+        CallbackEntity.__init__(self, device)
         AssistPipelineSelect.__init__(self, hass, DOMAIN, device.device_id)
 
 
-class PhoneVadSensitivitySelect(AssistCallEntity, VadSensitivitySelect):
+class PhoneVadSensitivitySelect(CallbackEntity, VadSensitivitySelect):
     """How long a pause ends your reply."""
 
     def __init__(self, hass: HomeAssistant, device: PhoneDevice) -> None:
         """Initialize."""
-        AssistCallEntity.__init__(self, device)
+        CallbackEntity.__init__(self, device)
         VadSensitivitySelect.__init__(self, hass, device.device_id)

@@ -33,12 +33,12 @@ from .const import (
     URL_DEVICES,
     URL_PAIR,
 )
-from .data import AssistCallConfigEntry, PhoneDevice
+from .data import CallbackConfigEntry, PhoneDevice
 from .entity import phone_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
-CLIENT_NAME = "Assist Call"
+CLIENT_NAME = "Callback"
 PLATFORMS = ["ios", "android", "macos", "visionos"]
 
 
@@ -55,7 +55,7 @@ def async_register_views(hass: HomeAssistant) -> None:
         hass.http.register_view(view())
 
 
-def get_loaded_entry(hass: HomeAssistant) -> AssistCallConfigEntry | None:
+def get_loaded_entry(hass: HomeAssistant) -> CallbackConfigEntry | None:
     """Return the loaded config entry, if any."""
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
@@ -65,7 +65,7 @@ def get_loaded_entry(hass: HomeAssistant) -> AssistCallConfigEntry | None:
 
 def _not_ready() -> web.Response:
     return web.json_response(
-        {"message": "Assist Call is not set up"}, status=HTTPStatus.SERVICE_UNAVAILABLE
+        {"message": "Callback is not set up"}, status=HTTPStatus.SERVICE_UNAVAILABLE
     )
 
 
@@ -77,7 +77,7 @@ class PairView(HomeAssistantView):
     """Exchange a one-time QR pairing code for tokens."""
 
     url = URL_PAIR
-    name = "api:assist_call:pair"
+    name = "api:callback:pair"
     requires_auth = False
 
     @RequestDataValidator(
@@ -128,7 +128,7 @@ class DevicesView(HomeAssistantView):
     """List and register phones."""
 
     url = URL_DEVICES
-    name = "api:assist_call:devices"
+    name = "api:callback:devices"
 
     async def get(self, request: web.Request) -> web.Response:
         """List the caller's phones. Also lets the app check the integration."""
@@ -204,7 +204,7 @@ class DeviceView(HomeAssistantView):
     """Unregister a phone (the app calls this on sign out)."""
 
     url = URL_DEVICE
-    name = "api:assist_call:device"
+    name = "api:callback:device"
 
     async def delete(self, request: web.Request, device_id: str) -> web.Response:
         """Remove the phone and its entities."""
@@ -231,7 +231,7 @@ class DeclineCallView(HomeAssistantView):
     """The user declined (or missed) the call on the phone."""
 
     url = URL_DECLINE
-    name = "api:assist_call:decline"
+    name = "api:callback:decline"
 
     async def post(self, request: web.Request, call_id: str) -> web.Response:
         """End a ringing call."""
@@ -253,7 +253,7 @@ class CallWebSocketView(HomeAssistantView):
     """Audio WebSocket for an answered call."""
 
     url = URL_CALL_WS
-    name = "api:assist_call:call_ws"
+    name = "api:callback:call_ws"
 
     async def get(
         self, request: web.Request, call_id: str

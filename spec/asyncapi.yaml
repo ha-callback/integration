@@ -1,6 +1,6 @@
 asyncapi: 3.0.0
 info:
-  title: Assist Call – call audio WebSocket
+  title: Callback – call audio WebSocket
   version: 1.0.0
   description: |
     One WebSocket per call between the Home Assistant integration (server)
@@ -36,7 +36,7 @@ servers:
       - $ref: "#/components/securitySchemes/homeAssistantToken"
 channels:
   call:
-    address: /api/assist_call/calls/{call_id}/ws
+    address: /api/callback/calls/{call_id}/ws
     parameters:
       call_id:
         description: 32 lowercase hex characters, from the push payload.

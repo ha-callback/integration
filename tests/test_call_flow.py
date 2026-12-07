@@ -21,8 +21,8 @@ from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 
-from custom_components.assist_call.assist_satellite import AssistCallSatellite
-from custom_components.assist_call.const import DOMAIN
+from custom_components.callback.assist_satellite import CallbackSatellite
+from custom_components.callback.const import DOMAIN
 
 EXTERNAL_URL = "https://ha.example.com"
 SATELLITE = "assist_satellite.test_iphone"
@@ -94,7 +94,7 @@ async def setup(hass: HomeAssistant):
         data={
             "team_id": "ABCDE12345",
             "key_id": "KEY1234567",
-            "bundle_id": "com.example.assistcall",
+            "bundle_id": "com.example.hacallback",
             "private_key": _p8(),
         },
         options={"linger": 0},
@@ -109,7 +109,7 @@ async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
     await hass.services.async_call(
         "button",
         "press",
-        {"entity_id": "button.assist_call_new_pairing_code"},
+        {"entity_id": "button.callback_new_pairing_code"},
         blocking=True,
         context=Context(user_id=hass_admin_user.id),
     )
@@ -118,27 +118,27 @@ async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
     from homeassistant.components.persistent_notification import _async_get_or_create_notifications
 
     notes = _async_get_or_create_notifications(hass)
-    assert payload in notes["assist_call_pairing"]["message"]
+    assert payload in notes["callback_pairing"]["message"]
     parsed = urlparse(payload)
-    assert parsed.scheme == "assistcall"
+    assert parsed.scheme == "hacallback"
     query = parse_qs(parsed.query)
     assert query["url"] == [EXTERNAL_URL]
     code = query["code"][0]
 
     body = {"code": code, "client_id": f"{EXTERNAL_URL}/"}
-    resp = await client.post("/api/assist_call/pair", json=body)
+    resp = await client.post("/api/callback/pair", json=body)
     assert resp.status == 200, await resp.text()
     tokens = await resp.json()
     assert tokens["refresh_token"] and tokens["access_token"]
 
     # Codes are single use, and the notification goes away once used.
-    assert "assist_call_pairing" not in _async_get_or_create_notifications(hass)
-    resp = await client.post("/api/assist_call/pair", json=body)
+    assert "callback_pairing" not in _async_get_or_create_notifications(hass)
+    resp = await client.post("/api/callback/pair", json=body)
     assert resp.status == 401
 
     access = tokens["access_token"]
     resp = await client.post(
-        "/api/assist_call/devices",
+        "/api/callback/devices",
         headers={"Authorization": f"Bearer {access}"},
         json={
             "device_id": "11111111-2222-3333-4444-555555555555",
@@ -159,7 +159,7 @@ async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
 async def _phone(client, access: str, call_id: str, log: list) -> None:
     """Behave like the iOS app after the user taps Answer."""
     ws = await client.ws_connect(
-        f"/api/assist_call/calls/{call_id}/ws",
+        f"/api/callback/calls/{call_id}/ws",
         headers={"Authorization": f"Bearer {access}"},
     )
     await ws.send_json({"type": "ready"})
@@ -205,10 +205,10 @@ async def test_pair_register_and_ask_question(
 
     with (
         patch(
-            "custom_components.assist_call.apns.APNsClient.async_send_voip", fake_push
+            "custom_components.callback.apns.APNsClient.async_send_voip", fake_push
         ),
         patch.object(
-            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+            CallbackSatellite, "_resolve_announcement_media_id", fake_resolve
         ),
         patch(
             "homeassistant.components.assist_satellite.entity.async_pipeline_from_audio_stream",
@@ -261,7 +261,7 @@ async def test_declined_call_raises(
     async def fake_push(self, token, payload, *, sandbox):
         async def decline():
             resp = await client.post(
-                f"/api/assist_call/calls/{payload['call_id']}/decline",
+                f"/api/callback/calls/{payload['call_id']}/decline",
                 headers={"Authorization": f"Bearer {access}"},
             )
             assert resp.status == 200
@@ -270,10 +270,10 @@ async def test_declined_call_raises(
 
     with (
         patch(
-            "custom_components.assist_call.apns.APNsClient.async_send_voip", fake_push
+            "custom_components.callback.apns.APNsClient.async_send_voip", fake_push
         ),
         patch.object(
-            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+            CallbackSatellite, "_resolve_announcement_media_id", fake_resolve
         ),
         pytest.raises(HomeAssistantError, match="declined"),
     ):
@@ -290,7 +290,7 @@ async def test_bad_pairing_code(hass: HomeAssistant, setup, hass_client_no_auth)
     """Wrong codes are rejected."""
     client = await hass_client_no_auth()
     resp = await client.post(
-        "/api/assist_call/pair",
+        "/api/callback/pair",
         json={"code": "nope", "client_id": f"{EXTERNAL_URL}/"},
     )
     assert resp.status == 401
@@ -300,7 +300,7 @@ async def test_apns_jwt(hass: HomeAssistant) -> None:
     """Provider tokens are ES256 JWTs with the key id in the header."""
     import jwt
 
-    from custom_components.assist_call.apns import APNsClient
+    from custom_components.callback.apns import APNsClient
 
     client = APNsClient(hass, "ABCDE12345", "KEY1234567", _p8(), "com.example.app")
     token = client._provider_token()
@@ -327,13 +327,13 @@ async def test_config_flow(hass: HomeAssistant) -> None:
         result["flow_id"], {**base, "private_key": "garbage"}
     )
     assert result["errors"] == {"private_key": "invalid_key"}
-    with patch("custom_components.assist_call.async_setup_entry", return_value=True):
+    with patch("custom_components.callback.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {**base, "private_key": _p8()}
         )
     assert result["type"] == "create_entry"
     assert result["data"]["team_id"] == "ABCDE12345"
-    with patch("custom_components.assist_call.async_unload_entry", return_value=True):
+    with patch("custom_components.callback.async_unload_entry", return_value=True):
         await hass.config_entries.async_remove(result["result"].entry_id)
 
 
@@ -383,10 +383,10 @@ async def test_start_conversation_multi_turn(
 
     with (
         patch(
-            "custom_components.assist_call.apns.APNsClient.async_send_voip", fake_push
+            "custom_components.callback.apns.APNsClient.async_send_voip", fake_push
         ),
         patch.object(
-            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+            CallbackSatellite, "_resolve_announcement_media_id", fake_resolve
         ),
         patch(
             "homeassistant.components.assist_satellite.entity.async_get_pipeline",
@@ -422,13 +422,13 @@ async def test_config_flow_app_store(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": "user"}
     )
-    with patch("custom_components.assist_call.async_setup_entry", return_value=True):
+    with patch("custom_components.callback.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"next_step_id": "app_store"}
         )
     assert result["type"] == "create_entry"
     assert result["data"] == {}
-    with patch("custom_components.assist_call.async_unload_entry", return_value=True):
+    with patch("custom_components.callback.async_unload_entry", return_value=True):
         await hass.config_entries.async_remove(result["result"].entry_id)
 
 
@@ -449,7 +449,7 @@ async def test_ring_via_relay(
     access = await _pair_and_register(hass, entry, hass_admin_user, client)
     device_id = "11111111-2222-3333-4444-555555555555"
     resp = await client.post(
-        "/api/assist_call/devices",
+        "/api/callback/devices",
         headers={"Authorization": f"Bearer {access}"},
         json={
             "device_id": device_id,
@@ -467,7 +467,7 @@ async def test_ring_via_relay(
     )
     with (
         patch.object(
-            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+            CallbackSatellite, "_resolve_announcement_media_id", fake_resolve
         ),
         pytest.raises(HomeAssistantError, match="Could not ring"),
     ):
@@ -494,7 +494,7 @@ async def test_registration_rejects_http_push_url(
     client = await hass_client_no_auth()
     access = await _pair_and_register(hass, setup, hass_admin_user, client)
     resp = await client.post(
-        "/api/assist_call/devices",
+        "/api/callback/devices",
         headers={"Authorization": f"Bearer {access}"},
         json={
             "device_id": "11111111-2222-3333-4444-555555555555",

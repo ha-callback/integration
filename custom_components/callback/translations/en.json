@@ -2,9 +2,9 @@
   "config": {
     "step": {
       "user": {
-        "title": "Which Assist Call app do you use?",
+        "title": "Which Callback app do you use?",
         "menu_options": {
-          "app_store": "The Assist Call app from the App Store (recommended, nothing to enter)",
+          "app_store": "The Callback app from the App Store (recommended, nothing to enter)",
           "own_app": "My own build of the app (needs my Apple APNs key)"
         }
       },
@@ -34,7 +34,7 @@
       "invalid_key_id": "The Key ID has 10 characters."
     },
     "abort": {
-      "single_instance_allowed": "Assist Call is already set up.",
+      "single_instance_allowed": "Callback is already set up.",
       "reconfigure_successful": "The APNs key was updated."
     }
   },

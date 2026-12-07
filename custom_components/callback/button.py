@@ -11,13 +11,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import SIGNAL_DEVICE_ADDED
-from .data import AssistCallConfigEntry, PhoneDevice
-from .entity import AssistCallEntity, hub_device_info
+from .data import CallbackConfigEntry, PhoneDevice
+from .entity import CallbackEntity, hub_device_info
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AssistCallConfigEntry,
+    entry: CallbackConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up buttons."""
@@ -42,7 +42,7 @@ class PairingButton(ButtonEntity):
     _attr_translation_key = "new_pairing_code"
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, entry: AssistCallConfigEntry) -> None:
+    def __init__(self, entry: CallbackConfigEntry) -> None:
         """Initialize."""
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}-new_pairing_code"
@@ -69,13 +69,13 @@ class PairingButton(ButtonEntity):
         self._entry.runtime_data.pairing.async_new_code(user.id, base_url)
 
 
-class TestCallButton(AssistCallEntity, ButtonEntity):
+class TestCallButton(CallbackEntity, ButtonEntity):
     """Ring the phone and play a short message."""
 
     _attr_translation_key = "test_call"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, entry: AssistCallConfigEntry, device: PhoneDevice) -> None:
+    def __init__(self, entry: CallbackConfigEntry, device: PhoneDevice) -> None:
         """Initialize."""
         super().__init__(device)
         self._entry = entry

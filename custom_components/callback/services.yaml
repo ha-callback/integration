@@ -1,10 +1,10 @@
 announce:
   target:
     entity:
-      integration: assist_call
+      integration: callback
       domain: assist_satellite
     device:
-      integration: assist_call
+      integration: callback
   fields:
     message:
       required: true
@@ -27,10 +27,10 @@ announce:
 ask_question:
   target:
     entity:
-      integration: assist_call
+      integration: callback
       domain: assist_satellite
     device:
-      integration: assist_call
+      integration: callback
   fields:
     question:
       required: true
@@ -61,10 +61,10 @@ ask_question:
 start_conversation:
   target:
     entity:
-      integration: assist_call
+      integration: callback
       domain: assist_satellite
     device:
-      integration: assist_call
+      integration: callback
   fields:
     start_message:
       required: true

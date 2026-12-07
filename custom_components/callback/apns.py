@@ -35,14 +35,14 @@ DEAD_TOKEN_REASONS = {"BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"
 def mac_alert_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Native macOS has no CallKit/VoIP pushes: ring with a time-sensitive alert.
 
-    The app shows Answer / Decline buttons for the ASSIST_CALL category.
+    The app shows Answer / Decline buttons for the HA_CALLBACK category.
     """
     return {
         "aps": {
             "alert": {"title": payload.get("caller", "Home Assistant"), "body": "Incoming call"},
             "sound": "default",
             "interruption-level": "time-sensitive",
-            "category": "ASSIST_CALL",
+            "category": "HA_CALLBACK",
         },
         **payload,
     }

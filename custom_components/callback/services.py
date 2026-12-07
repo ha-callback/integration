@@ -42,7 +42,7 @@ from .call import CallSession
 from .const import DOMAIN
 
 if TYPE_CHECKING:
-    from .assist_satellite import AssistCallSatellite
+    from .assist_satellite import CallbackSatellite
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -144,15 +144,15 @@ def async_register_services(hass: HomeAssistant) -> None:
     )
 
 
-def _async_targets(hass: HomeAssistant, call: ServiceCall) -> list[AssistCallSatellite]:
+def _async_targets(hass: HomeAssistant, call: ServiceCall) -> list[CallbackSatellite]:
     """Phones selected by the call's target; all phones if there is none."""
     from .http import get_loaded_entry  # noqa: PLC0415
 
     if (entry := get_loaded_entry(hass)) is None:
-        raise ServiceValidationError("Assist Call is not set up")
+        raise ServiceValidationError("Callback is not set up")
     satellites = list(entry.runtime_data.satellites.values())
     if not satellites:
-        raise ServiceValidationError("No phones are paired with Assist Call")
+        raise ServiceValidationError("No phones are paired with Callback")
 
     if not any(call.data.get(key) for key in TARGET_KEYS) or call.data.get(
         ATTR_ENTITY_ID
@@ -164,7 +164,7 @@ def _async_targets(hass: HomeAssistant, call: ServiceCall) -> list[AssistCallSat
     chosen = [sat for sat in satellites if sat.entity_id in wanted]
     if not chosen:
         raise ServiceValidationError(
-            "None of the selected targets is a phone paired with Assist Call"
+            "None of the selected targets is a phone paired with Callback"
         )
     return chosen
 
@@ -173,7 +173,7 @@ async def _async_run(
     hass: HomeAssistant,
     call: ServiceCall,
     action: Any,
-    sats: list[AssistCallSatellite] | None = None,
+    sats: list[CallbackSatellite] | None = None,
 ) -> ServiceResponse:
     if sats is None:
         sats = _async_targets(hass, call)
@@ -221,13 +221,13 @@ def _answer(result: AssistSatelliteAnswer | None) -> dict[str, Any]:
 
 
 async def async_ring_first(
-    sats: list[AssistCallSatellite],
-) -> AssistCallSatellite | None:
+    sats: list[CallbackSatellite],
+) -> CallbackSatellite | None:
     """Ring all phones; return the first to answer and stop the rest ringing."""
     started = await asyncio.gather(
         *(sat.async_start_ring() for sat in sats), return_exceptions=True
     )
-    calls: dict[CallSession, AssistCallSatellite] = {}
+    calls: dict[CallSession, CallbackSatellite] = {}
     for sat, result in zip(sats, started, strict=True):
         if isinstance(result, CallSession):
             calls[result] = sat

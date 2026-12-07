@@ -1,15 +1,15 @@
 openapi: 3.1.0
 info:
-  title: Assist Call – Home Assistant integration API
+  title: Callback – Home Assistant integration API
   version: 1.0.0
   description: |
-    HTTP API that the Assist Call phone apps use against a Home Assistant
-    server running the `assist_call` custom integration.
+    HTTP API that the Callback phone apps use against a Home Assistant
+    server running the `callback` custom integration.
 
     Authentication uses Home Assistant's own OAuth-style tokens. Apps obtain
     them either with Home Assistant's login flow (`/auth/login_flow`,
     `/auth/token`, not described here) or with a one-time pairing code
-    (`POST /api/assist_call/pair`). Either way the client id is the server's
+    (`POST /api/callback/pair`). Either way the client id is the server's
     origin with a trailing slash (e.g. `https://ha.example.com/`) and
     access tokens are refreshed via `POST /auth/token`
     (`grant_type=refresh_token`).
@@ -24,13 +24,13 @@ servers:
 security:
   - homeAssistantToken: []
 paths:
-  /api/assist_call/pair:
+  /api/callback/pair:
     post:
       operationId: pair
       summary: Exchange a one-time QR pairing code for tokens
       description: |
         The code comes from the QR code shown by the integration's
-        "Pairing QR code" image (`assistcall://pair?url=<base>&code=<code>`).
+        "Pairing QR code" image (`hacallback://pair?url=<base>&code=<code>`).
         Codes are single use, expire after 10 minutes, and become invalid after
         5 wrong attempts. Failed attempts count towards Home Assistant's IP ban.
       security: []
@@ -56,7 +56,7 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/NotSetUp" }
-  /api/assist_call/devices:
+  /api/callback/devices:
     get:
       operationId: listDevices
       summary: List the caller's phones (also a check that the integration is installed)
@@ -109,7 +109,7 @@ paths:
         "404":
           description: The integration is not installed (Home Assistant has no such route)
         "503": { $ref: "#/components/responses/NotSetUp" }
-  /api/assist_call/devices/{device_id}:
+  /api/callback/devices/{device_id}:
     delete:
       operationId: unregisterDevice
       summary: Remove the phone and its entities (on sign-out)
@@ -121,7 +121,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/NotSetUp" }
-  /api/assist_call/calls/{call_id}/decline:
+  /api/callback/calls/{call_id}/decline:
     post:
       operationId: declineCall
       summary: End a ringing call (declined, missed or busy)
@@ -138,7 +138,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/NotSetUp" }
-  /api/assist_call/calls/{call_id}/ws:
+  /api/callback/calls/{call_id}/ws:
     get:
       operationId: callWebSocket
       summary: Open the call's audio WebSocket

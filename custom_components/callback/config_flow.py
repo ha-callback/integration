@@ -1,4 +1,4 @@
-"""Config flow for Assist Call."""
+"""Config flow for Callback."""
 
 from __future__ import annotations
 
@@ -69,8 +69,8 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     return {k: v.strip() for k, v in user_input.items()}
 
 
-class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Set up Assist Call."""
+class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Set up Callback."""
 
     VERSION = 1
 
@@ -86,7 +86,7 @@ class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """App Store app: phones bring their own push relay details."""
-        return self.async_create_entry(title="Assist Call", data={})
+        return self.async_create_entry(title="Callback", data={})
 
     async def async_step_own_app(
         self, user_input: dict[str, Any] | None = None
@@ -97,7 +97,7 @@ class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
             errors = await self.hass.async_add_executor_job(_validate, user_input)
             if not errors:
                 return self.async_create_entry(
-                    title="Assist Call", data=_clean(user_input)
+                    title="Callback", data=_clean(user_input)
                 )
         return self.async_show_form(
             step_id="own_app",
@@ -129,10 +129,10 @@ class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         """Options."""
-        return AssistCallOptionsFlow()
+        return CallbackOptionsFlow()
 
 
-class AssistCallOptionsFlow(OptionsFlow):
+class CallbackOptionsFlow(OptionsFlow):
     """Call behaviour."""
 
     async def async_step_init(

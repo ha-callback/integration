@@ -14,13 +14,13 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import SIGNAL_PAIRING_UPDATED
-from .data import AssistCallConfigEntry
+from .data import CallbackConfigEntry
 from .entity import hub_device_info
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AssistCallConfigEntry,
+    entry: CallbackConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the QR image."""
@@ -47,7 +47,7 @@ class PairingQRImage(ImageEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _attr_content_type = "image/png"
 
-    def __init__(self, hass: HomeAssistant, entry: AssistCallConfigEntry) -> None:
+    def __init__(self, hass: HomeAssistant, entry: CallbackConfigEntry) -> None:
         """Initialize."""
         super().__init__(hass)
         self._entry = entry

@@ -48,8 +48,8 @@ from .const import (
     DOMAIN,
     SIGNAL_DEVICE_ADDED,
 )
-from .data import AssistCallConfigEntry, PhoneDevice
-from .entity import AssistCallEntity
+from .data import CallbackConfigEntry, PhoneDevice
+from .entity import CallbackEntity
 from .push import async_ring
 
 _LOGGER = logging.getLogger(__name__)
@@ -60,22 +60,22 @@ MAX_TURNS = 10
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: AssistCallConfigEntry,
+    entry: CallbackConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up a satellite per paired phone."""
 
     @callback
     def _add(device: PhoneDevice) -> None:
-        async_add_entities([AssistCallSatellite(entry, device)])
+        async_add_entities([CallbackSatellite(entry, device)])
 
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_DEVICE_ADDED, _add))
     async_add_entities(
-        AssistCallSatellite(entry, device) for device in entry.runtime_data.devices
+        CallbackSatellite(entry, device) for device in entry.runtime_data.devices
     )
 
 
-class AssistCallSatellite(AssistCallEntity, AssistSatelliteEntity):
+class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
     """A phone reachable through a CallKit call."""
 
     entity_description = AssistSatelliteEntityDescription(key="assist_satellite")
@@ -85,7 +85,7 @@ class AssistCallSatellite(AssistCallEntity, AssistSatelliteEntity):
         | AssistSatelliteEntityFeature.START_CONVERSATION
     )
 
-    def __init__(self, entry: AssistCallConfigEntry, device: PhoneDevice) -> None:
+    def __init__(self, entry: CallbackConfigEntry, device: PhoneDevice) -> None:
         """Initialize."""
         super().__init__(device)
         self._entry = entry

@@ -12,8 +12,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
-from custom_components.assist_call.assist_satellite import AssistCallSatellite
-from custom_components.assist_call.const import DOMAIN
+from custom_components.callback.assist_satellite import CallbackSatellite
+from custom_components.callback.const import DOMAIN
 
 from .test_call_flow import (
     FakeStream,
@@ -33,7 +33,7 @@ PHONES = {
 async def _register_phones(hass, client, access) -> None:
     for i, (device_id, name) in enumerate(PHONES.items()):
         resp = await client.post(
-            "/api/assist_call/devices",
+            "/api/callback/devices",
             headers={"Authorization": f"Bearer {access}"},
             json={"device_id": device_id, "name": name, "voip_token": f"{i:02x}" * 16},
         )
@@ -44,7 +44,7 @@ async def _register_phones(hass, client, access) -> None:
 async def _phone(client, access, call_id, log, *, answer, delay=0.0):
     """The app: connects while ringing, then answers (or not)."""
     ws = await client.ws_connect(
-        f"/api/assist_call/calls/{call_id}/ws",
+        f"/api/callback/calls/{call_id}/ws",
         headers={"Authorization": f"Bearer {access}"},
     )
     await ws.send_json({"type": "ringing"})
@@ -84,8 +84,8 @@ async def phones(hass: HomeAssistant, setup, hass_admin_user, hass_client_no_aut
 
 def _patches(fake_push):
     return (
-        patch("custom_components.assist_call.apns.APNsClient.async_send_voip", fake_push),
-        patch.object(AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve),
+        patch("custom_components.callback.apns.APNsClient.async_send_voip", fake_push),
+        patch.object(CallbackSatellite, "_resolve_announcement_media_id", fake_resolve),
         patch(
             "homeassistant.components.assist_satellite.entity.async_pipeline_from_audio_stream",
             fake_pipeline,
@@ -178,7 +178,7 @@ async def test_everyone_mode(hass: HomeAssistant, phones) -> None:
             # B declines over the socket.
             async def decline():
                 ws = await client.ws_connect(
-                    f"/api/assist_call/calls/{payload['call_id']}/ws",
+                    f"/api/callback/calls/{payload['call_id']}/ws",
                     headers={"Authorization": f"Bearer {access}"},
                 )
                 await ws.send_json({"type": "decline"})
@@ -230,7 +230,7 @@ async def test_nobody_answers(hass: HomeAssistant, phones) -> None:
         p3,
         p4,
         # Ring for 10 s minus this "grace" = 0.2 s, to keep the test fast.
-        patch("custom_components.assist_call.assist_satellite.CONNECT_GRACE", -9.8),
+        patch("custom_components.callback.assist_satellite.CONNECT_GRACE", -9.8),
     ):
         result = await hass.services.async_call(
             DOMAIN,

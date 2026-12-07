@@ -1,4 +1,4 @@
-"""Assist Call: Home Assistant calls your phone (CallKit) and talks to you."""
+"""Callback: Home Assistant calls your phone (CallKit) and talks to you."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .apns import APNsClient
 from .const import CONF_BUNDLE_ID, CONF_KEY_ID, CONF_PRIVATE_KEY, CONF_TEAM_ID, DOMAIN
-from .data import AssistCallConfigEntry, AssistCallData, DeviceStore, PairingManager
+from .data import CallbackConfigEntry, CallbackData, DeviceStore, PairingManager
 from .http import async_register_views
 from .services import async_register_services
 
@@ -30,8 +30,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) -> bool:
-    """Set up Assist Call."""
+async def async_setup_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> bool:
+    """Set up Callback."""
     devices = DeviceStore(hass)
     await devices.async_load()
     apns = None
@@ -44,7 +44,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) -
             private_key=entry.data[CONF_PRIVATE_KEY],
             bundle_id=entry.data[CONF_BUNDLE_ID],
         )
-    entry.runtime_data = AssistCallData(
+    entry.runtime_data = CallbackData(
         apns=apns,
         devices=devices,
         pairing=PairingManager(hass),
@@ -64,11 +64,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) -
     return True
 
 
-async def _async_reload(hass: HomeAssistant, entry: AssistCallConfigEntry) -> None:
+async def _async_reload(hass: HomeAssistant, entry: CallbackConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> bool:
     """Unload."""
     data = entry.runtime_data
     for call in list(data.calls.values()):
@@ -83,7 +83,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) 
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant, entry: AssistCallConfigEntry, device_entry: dr.DeviceEntry
+    hass: HomeAssistant, entry: CallbackConfigEntry, device_entry: dr.DeviceEntry
 ) -> bool:
     """Allow deleting a phone from the UI; this also signs the app out."""
     ids = {i for d, i in device_entry.identifiers if d == DOMAIN}

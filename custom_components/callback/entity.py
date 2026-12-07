@@ -25,10 +25,10 @@ def phone_device_info(device: PhoneDevice) -> DeviceInfo:
 
 def hub_device_info(entry: ConfigEntry) -> DeviceInfo:
     """Device registry info for the integration itself."""
-    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="Assist Call")
+    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="Callback")
 
 
-class AssistCallEntity(Entity):
+class CallbackEntity(Entity):
     """An entity that belongs to a paired phone."""
 
     _attr_has_entity_name = True

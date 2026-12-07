@@ -1,10 +1,10 @@
-"""Constants for Assist Call."""
+"""Constants for Callback."""
 
 from __future__ import annotations
 
 from typing import Final
 
-DOMAIN: Final = "assist_call"
+DOMAIN: Final = "callback"
 
 # Config entry data
 CONF_TEAM_ID: Final = "team_id"
@@ -34,13 +34,13 @@ AUDIO_WIDTH: Final = 2
 AUDIO_CHANNELS: Final = 1
 AUDIO_CHUNK_BYTES: Final = 3200  # 100 ms
 
-APP_URL_SCHEME: Final = "assistcall"
+APP_URL_SCHEME: Final = "hacallback"
 
 SIGNAL_DEVICE_ADDED: Final = f"{DOMAIN}_device_added"
 SIGNAL_PAIRING_UPDATED: Final = f"{DOMAIN}_pairing_updated"
 
-URL_PAIR: Final = "/api/assist_call/pair"
-URL_DEVICES: Final = "/api/assist_call/devices"
-URL_DEVICE: Final = "/api/assist_call/devices/{device_id}"
-URL_DECLINE: Final = "/api/assist_call/calls/{call_id}/decline"
-URL_CALL_WS: Final = "/api/assist_call/calls/{call_id}/ws"
+URL_PAIR: Final = "/api/callback/pair"
+URL_DEVICES: Final = "/api/callback/devices"
+URL_DEVICE: Final = "/api/callback/devices/{device_id}"
+URL_DECLINE: Final = "/api/callback/calls/{call_id}/decline"
+URL_CALL_WS: Final = "/api/callback/calls/{call_id}/ws"

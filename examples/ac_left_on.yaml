@@ -1,6 +1,6 @@
 # Nobody is home and the AC is still on: call my phone and ask.
 # Replace the entity ids with yours. The satellite entity id is shown on the
-# phone's device page in Settings > Devices & services > Assist Call.
+# phone's device page in Settings > Devices & services > Callback.
 alias: Ask to turn off the AC when everyone leaves
 triggers:
   - trigger: numeric_state

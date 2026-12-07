@@ -27,10 +27,10 @@ from .const import (
 
 if TYPE_CHECKING:
     from .apns import APNsClient
-    from .assist_satellite import AssistCallSatellite
+    from .assist_satellite import CallbackSatellite
     from .call import CallSession
 
-type AssistCallConfigEntry = ConfigEntry[AssistCallData]
+type CallbackConfigEntry = ConfigEntry[CallbackData]
 
 STORAGE_VERSION = 1
 PAIRING_NOTIFICATION_ID = f"{DOMAIN}_pairing"
@@ -38,7 +38,7 @@ PAIRING_NOTIFICATION_ID = f"{DOMAIN}_pairing"
 
 @dataclass
 class PhoneDevice:
-    """A paired phone running the Assist Call app."""
+    """A paired phone running the Callback app."""
 
     device_id: str
     name: str
@@ -143,11 +143,11 @@ class PairingManager:
         link = self.qr_payload
         persistent_notification.async_create(
             self.hass,
-            "Scan the **Pairing QR code** with the Assist Call app, or on a Mac "
+            "Scan the **Pairing QR code** with the Callback app, or on a Mac "
             f"or Apple Vision Pro [open this link]({link}) with the app "
             "installed (or copy it and use *Paste pairing link*):\n\n"
             f"`{link}`\n\nThe code works once and expires in 10 minutes.",
-            title="Assist Call pairing",
+            title="Callback pairing",
             notification_id=PAIRING_NOTIFICATION_ID,
         )
         return self.code
@@ -196,11 +196,11 @@ class PairingManager:
 
 
 @dataclass
-class AssistCallData:
+class CallbackData:
     """Runtime data for the config entry."""
 
     apns: APNsClient | None  # only when the user configured their own APNs key
     devices: DeviceStore
     pairing: PairingManager
     calls: dict[str, CallSession] = field(default_factory=dict)
-    satellites: dict[str, AssistCallSatellite] = field(default_factory=dict)
+    satellites: dict[str, CallbackSatellite] = field(default_factory=dict)

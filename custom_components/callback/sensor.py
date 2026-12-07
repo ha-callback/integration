@@ -125,8 +125,10 @@ class LastCallSensor(_PhoneSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """How it ended."""
-        return {"result": self._record.last_call_result}
+        """How it ended, and what happened (the phone's log is in diagnostics)."""
+        details = dict(self._record.last_call_details or {})
+        details.pop("phone_log", None)
+        return {"result": self._record.last_call_result, **details}
 
 
 class PushModeSensor(SensorEntity):

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable
 import contextlib
+from collections import deque
 import json
 import logging
 import time
@@ -32,6 +33,7 @@ PLAYBACK_GRACE = 8
 # Longest we wait for the app to play a URL or a tone.
 MEDIA_PLAYBACK_TIMEOUT = 300
 MAX_QUEUED_CHUNKS = 500  # ~ 50 s of audio
+PHONE_LOG_LINES = 60
 
 
 class CallError(HomeAssistantError):
@@ -70,6 +72,18 @@ class CallSession:
         self._send_lock = asyncio.Lock()
         self._hangup_unsub: CALLBACK_TYPE | None = None
         self._end_listeners: list[Callable[[CallSession], None]] = []
+        # What happened on this call, for the Last call sensor and diagnostics.
+        self.stats: dict[str, Any] = {
+            "phone_connected": False,
+            "phone_ready": False,
+            "clips_sent": 0,
+            "audio_bytes_sent": 0,
+            "items_played": 0,
+            "playback_timeouts": 0,
+            "mic_bytes_received": 0,
+        }
+        # Recent lines the app logged about the call (newest last).
+        self.phone_log: deque[str] = deque(maxlen=PHONE_LOG_LINES)
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -197,10 +211,12 @@ class CallSession:
             return ws
 
         self._ws = ws
+        self.stats["phone_connected"] = True
         _LOGGER.debug("Call %s connected", self.call_id)
         try:
             async for msg in ws:
                 if msg.type is WSMsgType.BINARY:
+                    self.stats["mic_bytes_received"] += len(msg.data)
                     if self._listening:
                         try:
                             self._audio_queue.put_nowait(msg.data)
@@ -229,7 +245,12 @@ class CallSession:
             return True
         msg_type = msg.get("type")
         if msg_type == "ready":
+            self.stats["phone_ready"] = True
             self._ready.set()
+        elif msg_type == "log":
+            line = str(msg.get("message", ""))[:300]
+            self.phone_log.append(line)
+            _LOGGER.debug("Call %s, phone: %s", self.call_id, line)
         elif msg_type == "ringing":
             _LOGGER.debug("Call %s is ringing", self.call_id)
         elif msg_type == "decline":
@@ -239,6 +260,7 @@ class CallSession:
         elif msg_type == "played":
             fut = self._playback.pop(msg.get("id"), None)
             if fut is not None and not fut.done():
+                self.stats["items_played"] += 1
                 fut.set_result(None)
         elif msg_type == "hangup":
             self.end_reason = "remote_hangup"
@@ -282,6 +304,7 @@ class CallSession:
             async with asyncio.timeout(timeout):
                 await fut
         except TimeoutError:
+            self.stats["playback_timeouts"] += 1
             _LOGGER.warning("Phone did not confirm playback in %.0fs", timeout)
         finally:
             self._playback.pop(play_id, None)
@@ -308,6 +331,8 @@ class CallSession:
             for start in range(0, len(pcm), AUDIO_CHUNK_BYTES):
                 await self._ws.send_bytes(pcm[start : start + AUDIO_CHUNK_BYTES])
             await self._ws.send_str(json.dumps({"type": "audio_end", "id": play_id}))
+        self.stats["clips_sent"] += 1
+        self.stats["audio_bytes_sent"] += len(pcm)
         duration = len(pcm) / (rate * width * channels)
         await self._await_playback(play_id, fut, duration + PLAYBACK_GRACE)
 

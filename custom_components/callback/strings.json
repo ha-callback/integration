@@ -138,6 +138,27 @@
               "unavailable": "Integration unavailable",
               "ended": "Ended"
             }
+          },
+          "phone_connected": {
+            "name": "Phone connected"
+          },
+          "phone_ready": {
+            "name": "Phone audio ready"
+          },
+          "clips_sent": {
+            "name": "Audio clips sent"
+          },
+          "audio_bytes_sent": {
+            "name": "Audio bytes sent"
+          },
+          "playback_timeouts": {
+            "name": "Playback timeouts"
+          },
+          "mic_bytes_received": {
+            "name": "Microphone bytes received"
+          },
+          "items_played": {
+            "name": "Audio items played (clips and tones)"
           }
         }
       },

@@ -261,7 +261,9 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
     def _on_call_ended(self, call: CallSession) -> None:
         self._entry.runtime_data.calls.pop(call.call_id, None)
         self._entry.runtime_data.devices.async_record_call(
-            call.device_id, call.end_reason or "ended"
+            call.device_id,
+            call.end_reason or "ended",
+            {**call.stats, "phone_log": list(call.phone_log)},
         )
         if self._call is not call:
             return

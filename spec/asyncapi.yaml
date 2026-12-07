@@ -63,6 +63,7 @@ channels:
       played: { $ref: "#/components/messages/played" }
       decline: { $ref: "#/components/messages/decline" }
       clientHangup: { $ref: "#/components/messages/clientHangup" }
+      log: { $ref: "#/components/messages/log" }
       micChunk: { $ref: "#/components/messages/micChunk" }
 operations:
   sendToPhone:
@@ -88,6 +89,7 @@ operations:
       - $ref: "#/channels/call/messages/played"
       - $ref: "#/channels/call/messages/decline"
       - $ref: "#/channels/call/messages/clientHangup"
+      - $ref: "#/channels/call/messages/log"
       - $ref: "#/channels/call/messages/micChunk"
 components:
   securitySchemes:
@@ -239,6 +241,15 @@ components:
         required: [type]
         properties:
           type: { const: hangup }
+    log:
+      summary: A line of the app's call debug log (kept with the call's details)
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, message]
+        properties:
+          type: { const: log }
+          message: { type: string, maxLength: 300 }
     micChunk:
       summary: Microphone audio, 16 kHz mono (binary frame; only while listening)
       contentType: application/octet-stream

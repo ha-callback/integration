@@ -162,6 +162,7 @@ async def _phone(client, access: str, call_id: str, log: list) -> None:
         f"/api/callback/calls/{call_id}/ws",
         headers={"Authorization": f"Bearer {access}"},
     )
+    await ws.send_json({"type": "log", "message": "audio session active, route=Receiver"})
     await ws.send_json({"type": "ready"})
     audio_bytes = 0
     async for msg in ws:
@@ -248,6 +249,21 @@ async def test_pair_register_and_ask_question(
     await hass.async_block_till_done()
     assert hass.states.get(SATELLITE).attributes["in_call"] is False
     assert not entry.runtime_data.calls
+
+    # What happened is kept for the Last call sensor and diagnostics.
+    details = entry.runtime_data.devices.get(
+        "11111111-2222-3333-4444-555555555555"
+    ).last_call_details
+    assert details["phone_ready"] is True
+    assert details["clips_sent"] == 1
+    assert details["items_played"] == 2  # chime + speech
+    assert details["playback_timeouts"] == 0
+    assert details["audio_bytes_sent"] == 6400
+    assert details["mic_bytes_received"] > 0
+    assert details["phone_log"] == ["audio session active, route=Receiver"]
+    last_call = hass.states.get("sensor.test_iphone_last_call")
+    assert last_call.attributes["items_played"] == 2
+    assert "phone_log" not in last_call.attributes
 
 
 async def test_declined_call_raises(

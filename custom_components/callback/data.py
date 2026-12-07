@@ -60,6 +60,7 @@ class PhoneDevice:
     registered_at: str | None = None  # ISO time of the last registration
     last_call_at: str | None = None  # ISO time the last call ended
     last_call_result: str | None = None  # how it ended, e.g. "done", "declined"
+    last_call_details: dict[str, Any] | None = None  # CallSession.stats + phone log
 
     @property
     def push_method(self) -> str:
@@ -125,6 +126,7 @@ class DeviceStore:
             # Registration doesn't know about calls; keep their history.
             device.last_call_at = previous.last_call_at
             device.last_call_result = previous.last_call_result
+            device.last_call_details = previous.last_call_details
         self._devices[device.device_id] = device
         self._schedule_save()
         if previous is not None:
@@ -141,11 +143,14 @@ class DeviceStore:
         return device
 
     @callback
-    def async_record_call(self, device_id: str, result: str) -> None:
+    def async_record_call(
+        self, device_id: str, result: str, details: dict[str, Any] | None = None
+    ) -> None:
         """Remember when and how the last call to a phone ended."""
         if device := self._devices.get(device_id):
             device.last_call_at = dt_util.utcnow().isoformat()
             device.last_call_result = result
+            device.last_call_details = details
             self._schedule_save()
             async_dispatcher_send(
                 self._hass, SIGNAL_DEVICE_UPDATED.format(device_id)

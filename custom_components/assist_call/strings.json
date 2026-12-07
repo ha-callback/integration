@@ -1,0 +1,71 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Apple Push Notification service key",
+        "description": "Home Assistant rings your iPhone with a VoIP push sent straight to Apple. Create an APNs key (.p8) at developer.apple.com > Certificates, IDs & Profiles > Keys, and enter the bundle ID of your build of the Assist Call app.",
+        "data": {
+          "team_id": "Team ID",
+          "key_id": "Key ID",
+          "bundle_id": "App bundle ID",
+          "private_key": "Contents of the .p8 key file"
+        }
+      },
+      "reconfigure": {
+        "title": "Replace the APNs key",
+        "data": {
+          "team_id": "Team ID",
+          "key_id": "Key ID",
+          "bundle_id": "App bundle ID",
+          "private_key": "Contents of the .p8 key file"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "That is not an APNs .p8 key. Paste the whole file, including the BEGIN/END lines.",
+      "invalid_team_id": "The Team ID has 10 characters.",
+      "invalid_key_id": "The Key ID has 10 characters."
+    },
+    "abort": {
+      "single_instance_allowed": "Assist Call is already set up.",
+      "reconfigure_successful": "The APNs key was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "caller_name": "Caller name shown on the phone",
+          "ring_timeout": "Ring for",
+          "linger": "Keep the line open after the last message for"
+        },
+        "data_description": {
+          "linger": "Lets a follow-up action in the same automation (for example, a confirmation) use the same call instead of ringing again."
+        }
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "new_pairing_code": { "name": "New pairing code" },
+      "test_call": { "name": "Test call" }
+    },
+    "image": {
+      "pairing_qr": { "name": "Pairing QR code" }
+    },
+    "select": {
+      "pipeline": {
+        "name": "Assistant",
+        "state": { "preferred": "Preferred" }
+      },
+      "vad_sensitivity": {
+        "name": "Finished speaking detection",
+        "state": {
+          "default": "Default",
+          "aggressive": "Aggressive",
+          "relaxed": "Relaxed"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,158 @@
+"""Config flow for Assist Call."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+)
+
+from .apns import validate_private_key
+from .const import (
+    CONF_BUNDLE_ID,
+    CONF_CALLER_NAME,
+    CONF_KEY_ID,
+    CONF_LINGER,
+    CONF_PRIVATE_KEY,
+    CONF_RING_TIMEOUT,
+    CONF_TEAM_ID,
+    DEFAULT_CALLER_NAME,
+    DEFAULT_LINGER,
+    DEFAULT_RING_TIMEOUT,
+    DOMAIN,
+)
+
+
+def _apns_schema(defaults: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(CONF_TEAM_ID, default=defaults.get(CONF_TEAM_ID, "")): str,
+            vol.Required(CONF_KEY_ID, default=defaults.get(CONF_KEY_ID, "")): str,
+            vol.Required(
+                CONF_BUNDLE_ID, default=defaults.get(CONF_BUNDLE_ID, "")
+            ): str,
+            vol.Required(CONF_PRIVATE_KEY): TextSelector(
+                TextSelectorConfig(multiline=True)
+            ),
+        }
+    )
+
+
+def _validate(user_input: dict[str, Any]) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    try:
+        validate_private_key(user_input[CONF_PRIVATE_KEY])
+    except (ValueError, TypeError):
+        errors[CONF_PRIVATE_KEY] = "invalid_key"
+    if len(user_input[CONF_TEAM_ID].strip()) != 10:
+        errors[CONF_TEAM_ID] = "invalid_team_id"
+    if len(user_input[CONF_KEY_ID].strip()) != 10:
+        errors[CONF_KEY_ID] = "invalid_key_id"
+    return errors
+
+
+def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
+    return {k: v.strip() for k, v in user_input.items()}
+
+
+class AssistCallConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Ask for the APNs key that is used to ring the phones."""
+
+    VERSION = 1
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Enter APNs credentials."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await self.hass.async_add_executor_job(_validate, user_input)
+            if not errors:
+                return self.async_create_entry(
+                    title="Assist Call", data=_clean(user_input)
+                )
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(
+                _apns_schema(user_input or {}), user_input
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Replace the APNs credentials."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await self.hass.async_add_executor_job(_validate, user_input)
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates=_clean(user_input)
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=_apns_schema(user_input or dict(entry.data)),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Options."""
+        return AssistCallOptionsFlow()
+
+
+class AssistCallOptionsFlow(OptionsFlow):
+    """Call behaviour."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Edit options."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        opts = self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_CALLER_NAME,
+                        default=opts.get(CONF_CALLER_NAME, DEFAULT_CALLER_NAME),
+                    ): str,
+                    vol.Required(
+                        CONF_RING_TIMEOUT,
+                        default=opts.get(CONF_RING_TIMEOUT, DEFAULT_RING_TIMEOUT),
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=10, max=120, step=5, unit_of_measurement="s",
+                            mode=NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Required(
+                        CONF_LINGER, default=opts.get(CONF_LINGER, DEFAULT_LINGER)
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=0, max=60, step=1, unit_of_measurement="s",
+                            mode=NumberSelectorMode.BOX,
+                        )
+                    ),
+                }
+            ),
+        )

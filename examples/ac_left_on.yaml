@@ -1,0 +1,70 @@
+# Nobody is home and the AC is still on: call my phone and ask.
+# Replace the entity ids with yours. The satellite entity id is shown on the
+# phone's device page in Settings > Devices & services > Assist Call.
+alias: Ask to turn off the AC when everyone leaves
+triggers:
+  - trigger: numeric_state
+    entity_id: zone.home
+    below: 1
+    for: { minutes: 2 }
+conditions:
+  - condition: not
+    conditions:
+      - condition: state
+        entity_id: climate.living_room
+        state: "off"
+actions:
+  - action: assist_satellite.ask_question
+    target:
+      entity_id: assist_satellite.my_iphone
+    data:
+      question: >-
+        Hi, nobody is home and the living room AC is still on.
+        Should I turn it off?
+      preannounce: false
+      answers:
+        - id: "yes"
+          sentences:
+            - "yes [please]"
+            - "yeah"
+            - "sure"
+            - "(turn | switch) it off"
+            - "do it"
+        - id: "no"
+          sentences:
+            - "no [thanks]"
+            - "nope"
+            - "leave it [on]"
+            - "keep it on"
+    response_variable: answer
+    # A declined or missed call raises an error; carry on to the default branch.
+    continue_on_error: true
+  - choose:
+      - conditions: "{{ answer is defined and answer.id == 'yes' }}"
+        sequence:
+          - action: climate.turn_off
+            target:
+              entity_id: climate.living_room
+          # Reuses the same call (within the "keep the line open" window).
+          - action: assist_satellite.announce
+            target:
+              entity_id: assist_satellite.my_iphone
+            data:
+              message: "Done. The AC is off. Bye!"
+              preannounce: false
+      - conditions: "{{ answer is defined and answer.id == 'no' }}"
+        sequence:
+          - action: assist_satellite.announce
+            target:
+              entity_id: assist_satellite.my_iphone
+            data:
+              message: "Okay, I'll leave it on."
+              preannounce: false
+    default:
+      # No answer, unclear answer, or the call was not picked up.
+      - action: notify.notify
+        data:
+          message: >-
+            The living room AC is still on and nobody is home.
+            {% if answer is defined %}I heard: "{{ answer.sentence }}".{% endif %}
+mode: single

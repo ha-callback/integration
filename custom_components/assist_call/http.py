@@ -1,0 +1,263 @@
+"""HTTP API used by the phone app."""
+
+from __future__ import annotations
+
+from http import HTTPStatus
+import logging
+from typing import Any
+
+from aiohttp import web
+import voluptuous as vol
+
+from homeassistant.auth.models import TOKEN_TYPE_NORMAL, User
+from homeassistant.components.auth import indieauth
+from homeassistant.components.http import (
+    KEY_HASS,
+    KEY_HASS_REFRESH_TOKEN_ID,
+    KEY_HASS_USER,
+    HomeAssistantView,
+)
+from homeassistant.components.http.ban import process_wrong_login
+from homeassistant.components.http.data_validator import RequestDataValidator
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from .const import (
+    DOMAIN,
+    SIGNAL_DEVICE_ADDED,
+    URL_CALL_WS,
+    URL_DECLINE,
+    URL_DEVICE,
+    URL_DEVICES,
+    URL_PAIR,
+)
+from .data import AssistCallConfigEntry, PhoneDevice
+from .entity import phone_device_info
+
+_LOGGER = logging.getLogger(__name__)
+
+CLIENT_NAME = "Assist Call"
+
+
+@callback
+def async_register_views(hass: HomeAssistant) -> None:
+    """Register the views (once, independent of the config entry)."""
+    for view in (
+        PairView,
+        DevicesView,
+        DeviceView,
+        DeclineCallView,
+        CallWebSocketView,
+    ):
+        hass.http.register_view(view())
+
+
+def _get_entry(hass: HomeAssistant) -> AssistCallConfigEntry | None:
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            return entry
+    return None
+
+
+def _not_ready() -> web.Response:
+    return web.json_response(
+        {"message": "Assist Call is not set up"}, status=HTTPStatus.SERVICE_UNAVAILABLE
+    )
+
+
+def _may_use(user: User, device: PhoneDevice) -> bool:
+    return user.is_admin or user.id == device.user_id
+
+
+class PairView(HomeAssistantView):
+    """Exchange a one-time QR pairing code for tokens."""
+
+    url = URL_PAIR
+    name = "api:assist_call:pair"
+    requires_auth = False
+
+    @RequestDataValidator(
+        vol.Schema({vol.Required("code"): str, vol.Required("client_id"): str})
+    )
+    async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
+        """Redeem a pairing code."""
+        hass = request.app[KEY_HASS]
+        if (entry := _get_entry(hass)) is None:
+            return _not_ready()
+
+        client_id = data["client_id"]
+        if not indieauth.verify_client_id(client_id):
+            return self.json_message("Invalid client_id", HTTPStatus.BAD_REQUEST)
+
+        user_id = entry.runtime_data.pairing.async_redeem(data["code"])
+        user = await hass.auth.async_get_user(user_id) if user_id else None
+        if user is None or not user.is_active:
+            await process_wrong_login(request)
+            return self.json_message(
+                "Invalid or expired pairing code", HTTPStatus.UNAUTHORIZED
+            )
+
+        # A normal refresh token, exactly like one from the login flow, so the
+        # app refreshes it through /auth/token either way.
+        refresh_token = await hass.auth.async_create_refresh_token(
+            user,
+            client_id=client_id,
+            client_name=CLIENT_NAME,
+            token_type=TOKEN_TYPE_NORMAL,
+        )
+        access_token = hass.auth.async_create_access_token(
+            refresh_token, request.remote
+        )
+        return self.json(
+            {
+                "access_token": access_token,
+                "refresh_token": refresh_token.token,
+                "token_type": "Bearer",
+                "expires_in": int(
+                    refresh_token.access_token_expiration.total_seconds()
+                ),
+            }
+        )
+
+
+class DevicesView(HomeAssistantView):
+    """List and register phones."""
+
+    url = URL_DEVICES
+    name = "api:assist_call:devices"
+
+    async def get(self, request: web.Request) -> web.Response:
+        """List the caller's phones. Also lets the app check the integration."""
+        hass = request.app[KEY_HASS]
+        if (entry := _get_entry(hass)) is None:
+            return _not_ready()
+        user: User = request[KEY_HASS_USER]
+        return self.json(
+            {
+                "devices": [
+                    {"device_id": d.device_id, "name": d.name}
+                    for d in entry.runtime_data.devices
+                    if _may_use(user, d)
+                ]
+            }
+        )
+
+    @RequestDataValidator(
+        vol.Schema(
+            {
+                vol.Required("device_id"): vol.All(str, vol.Length(8, 64)),
+                vol.Required("name"): vol.All(str, vol.Length(1, 100)),
+                vol.Optional("platform", default="ios"): vol.In(["ios", "android"]),
+                vol.Optional("model"): str,
+                vol.Optional("app_version"): str,
+                vol.Optional("voip_token"): vol.Any(None, vol.Match(r"^[0-9a-fA-F]+$")),
+                vol.Optional("sandbox", default=False): bool,
+            }
+        )
+    )
+    async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
+        """Register a phone or update its push token."""
+        hass = request.app[KEY_HASS]
+        if (entry := _get_entry(hass)) is None:
+            return _not_ready()
+        user: User = request[KEY_HASS_USER]
+        store = entry.runtime_data.devices
+
+        existing = store.get(data["device_id"])
+        if existing is not None and not _may_use(user, existing):
+            return self.json_message("Not your device", HTTPStatus.FORBIDDEN)
+
+        device = PhoneDevice(
+            device_id=data["device_id"],
+            name=data["name"],
+            user_id=existing.user_id if existing else user.id,
+            platform=data["platform"],
+            model=data.get("model"),
+            app_version=data.get("app_version"),
+            voip_token=data.get("voip_token"),
+            sandbox=data["sandbox"],
+            refresh_token_id=request.get(KEY_HASS_REFRESH_TOKEN_ID),
+        )
+        is_new = store.async_upsert(device)
+
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, **phone_device_info(device)
+        )
+        if is_new:
+            async_dispatcher_send(hass, SIGNAL_DEVICE_ADDED, device)
+        # Existing entities read the push token from the store when calling.
+
+        return self.json({"device_id": device.device_id, "created": is_new})
+
+
+class DeviceView(HomeAssistantView):
+    """Unregister a phone (the app calls this on sign out)."""
+
+    url = URL_DEVICE
+    name = "api:assist_call:device"
+
+    async def delete(self, request: web.Request, device_id: str) -> web.Response:
+        """Remove the phone and its entities."""
+        hass = request.app[KEY_HASS]
+        if (entry := _get_entry(hass)) is None:
+            return _not_ready()
+        device = entry.runtime_data.devices.get(device_id)
+        if device is None:
+            return self.json_message("Unknown device", HTTPStatus.NOT_FOUND)
+        if not _may_use(request[KEY_HASS_USER], device):
+            return self.json_message("Not your device", HTTPStatus.FORBIDDEN)
+
+        dev_reg = dr.async_get(hass)
+        if dev_entry := dev_reg.async_get_device(identifiers={(DOMAIN, device_id)}):
+            # Removes the device and its entities. The app revokes its own token.
+            dev_reg.async_update_device(
+                dev_entry.id, remove_config_entry_id=entry.entry_id
+            )
+        entry.runtime_data.devices.async_remove(device_id)
+        return self.json_message("Removed")
+
+
+class DeclineCallView(HomeAssistantView):
+    """The user declined (or missed) the call on the phone."""
+
+    url = URL_DECLINE
+    name = "api:assist_call:decline"
+
+    async def post(self, request: web.Request, call_id: str) -> web.Response:
+        """End a ringing call."""
+        hass = request.app[KEY_HASS]
+        if (entry := _get_entry(hass)) is None:
+            return _not_ready()
+        call = entry.runtime_data.calls.get(call_id)
+        if call is None:
+            return self.json_message("Unknown call", HTTPStatus.NOT_FOUND)
+        device = entry.runtime_data.devices.get(call.device_id)
+        if device is None or not _may_use(request[KEY_HASS_USER], device):
+            return self.json_message("Not your call", HTTPStatus.FORBIDDEN)
+        reason = request.query.get("reason", "declined")
+        call.async_end(reason if reason in ("declined", "missed", "busy") else "declined")
+        return self.json_message("OK")
+
+
+class CallWebSocketView(HomeAssistantView):
+    """Audio WebSocket for an answered call."""
+
+    url = URL_CALL_WS
+    name = "api:assist_call:call_ws"
+
+    async def get(
+        self, request: web.Request, call_id: str
+    ) -> web.StreamResponse:
+        """Upgrade to WebSocket."""
+        hass = request.app[KEY_HASS]
+        if (entry := _get_entry(hass)) is None:
+            return _not_ready()
+        call = entry.runtime_data.calls.get(call_id)
+        if call is None or call.ended:
+            return self.json_message("Unknown call", HTTPStatus.NOT_FOUND)
+        device = entry.runtime_data.devices.get(call.device_id)
+        if device is None or not _may_use(request[KEY_HASS_USER], device):
+            return self.json_message("Not your call", HTTPStatus.FORBIDDEN)
+        return await call.async_handle_websocket(request)

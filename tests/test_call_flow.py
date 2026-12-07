@@ -1,0 +1,406 @@
+"""End-to-end: pair a phone by QR code, register it, and call it."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
+import wave
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
+from homeassistant.components.assist_satellite import AssistSatelliteAnnouncement
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.core_config import async_process_ha_core_config
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.setup import async_setup_component
+
+from custom_components.assist_call.assist_satellite import AssistCallSatellite
+from custom_components.assist_call.const import DOMAIN
+
+EXTERNAL_URL = "https://ha.example.com"
+SATELLITE = "assist_satellite.test_iphone"
+
+
+def _p8() -> str:
+    key = ec.generate_private_key(ec.SECP256R1())
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+
+
+def _wav(seconds: float = 0.2) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * int(16000 * seconds))
+    return buf.getvalue()
+
+
+class FakeStream:
+    """Stands in for a TTS ResultStream."""
+
+    extension = "wav"
+
+    async def async_stream_result(self):
+        yield _wav()
+
+
+async def fake_resolve(self, message, media_id, preannounce_media_id=None):
+    return AssistSatelliteAnnouncement(
+        message=message,
+        media_id="/api/tts_proxy/x.wav",
+        original_media_id="media-source://tts/x",
+        tts_token="token",
+        media_id_source="tts",
+        preannounce_media_id=preannounce_media_id,
+    )
+
+
+async def fake_pipeline(hass, *, event_callback, stt_stream, **kwargs):
+    """Consume a little audio and 'recognize' an answer."""
+    event_callback(PipelineEvent(PipelineEventType.RUN_START, {}))
+    event_callback(PipelineEvent(PipelineEventType.STT_START, {}))
+    received = 0
+    async for _chunk in stt_stream:
+        received += 1
+        if received >= 3:
+            break
+    event_callback(
+        PipelineEvent(
+            PipelineEventType.STT_END, {"stt_output": {"text": "yes turn it off"}}
+        )
+    )
+    event_callback(PipelineEvent(PipelineEventType.RUN_END, {}))
+
+
+@pytest.fixture
+async def setup(hass: HomeAssistant):
+    await async_process_ha_core_config(hass, {"external_url": EXTERNAL_URL})
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            "team_id": "ABCDE12345",
+            "key_id": "KEY1234567",
+            "bundle_id": "com.example.assistcall",
+            "private_key": _p8(),
+        },
+        options={"linger": 0},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.assist_call_new_pairing_code"},
+        blocking=True,
+        context=Context(user_id=hass_admin_user.id),
+    )
+    payload = entry.runtime_data.pairing.qr_payload
+    parsed = urlparse(payload)
+    assert parsed.scheme == "assistcall"
+    query = parse_qs(parsed.query)
+    assert query["url"] == [EXTERNAL_URL]
+    code = query["code"][0]
+
+    body = {"code": code, "client_id": f"{EXTERNAL_URL}/"}
+    resp = await client.post("/api/assist_call/pair", json=body)
+    assert resp.status == 200, await resp.text()
+    tokens = await resp.json()
+    assert tokens["refresh_token"] and tokens["access_token"]
+
+    # Codes are single use.
+    resp = await client.post("/api/assist_call/pair", json=body)
+    assert resp.status == 401
+
+    access = tokens["access_token"]
+    resp = await client.post(
+        "/api/assist_call/devices",
+        headers={"Authorization": f"Bearer {access}"},
+        json={
+            "device_id": "11111111-2222-3333-4444-555555555555",
+            "name": "Test iPhone",
+            "model": "iPhone16,1",
+            "app_version": "0.1.0",
+            "voip_token": "abcdef0123456789",
+            "sandbox": True,
+        },
+    )
+    assert resp.status == 200, await resp.text()
+    assert (await resp.json())["created"] is True
+    await hass.async_block_till_done()
+    assert hass.states.get(SATELLITE) is not None
+    return access
+
+
+async def _phone(client, access: str, call_id: str, log: list) -> None:
+    """Behave like the iOS app after the user taps Answer."""
+    ws = await client.ws_connect(
+        f"/api/assist_call/calls/{call_id}/ws",
+        headers={"Authorization": f"Bearer {access}"},
+    )
+    await ws.send_json({"type": "ready"})
+    audio_bytes = 0
+    async for msg in ws:
+        if msg.type.name == "BINARY":
+            audio_bytes += len(msg.data)
+            continue
+        if msg.type.name != "TEXT":
+            break
+        data = json.loads(msg.data)
+        log.append(data["type"])
+        if data["type"] == "audio_end":
+            log.append(("audio_bytes", audio_bytes))
+            await ws.send_json({"type": "played", "id": data["id"]})
+        elif data["type"] == "tone":
+            await ws.send_json({"type": "played", "id": data["id"]})
+        elif data["type"] == "listen":
+            for _ in range(5):
+                await ws.send_bytes(b"\x00" * 640)
+        elif data["type"] == "hangup":
+            break
+    await ws.close()
+
+
+async def test_pair_register_and_ask_question(
+    hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
+) -> None:
+    """The phone is rung, hears the question, answers, and the call ends."""
+    entry = setup
+    client = await hass_client_no_auth()
+    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+
+    log: list = []
+    pushes: list = []
+    phone_tasks: list = []
+
+    async def fake_push(self, token, payload, *, sandbox):
+        pushes.append((token, payload, sandbox))
+        phone_tasks.append(
+            hass.async_create_task(_phone(client, access, payload["call_id"], log))
+        )
+
+    with (
+        patch(
+            "custom_components.assist_call.apns.APNsClient.async_send_voip", fake_push
+        ),
+        patch.object(
+            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+        ),
+        patch(
+            "homeassistant.components.assist_satellite.entity.async_pipeline_from_audio_stream",
+            fake_pipeline,
+        ),
+        patch(
+            "homeassistant.components.tts.async_get_stream",
+            return_value=FakeStream(),
+        ),
+    ):
+        result = await hass.services.async_call(
+            "assist_satellite",
+            "ask_question",
+            {
+                "entity_id": SATELLITE,
+                "question": "Nobody is home and the AC is on. Turn it off?",
+                "preannounce": True,
+                "answers": [
+                    {"id": "yes", "sentences": ["yes [please] [turn it off]"]},
+                    {"id": "no", "sentences": ["no", "leave it"]},
+                ],
+            },
+            blocking=True,
+            return_response=True,
+        )
+        await asyncio.wait_for(asyncio.gather(*phone_tasks), 10)
+
+    assert result["id"] == "yes"
+    assert pushes[0][0] == "abcdef0123456789"
+    assert pushes[0][2] is True  # sandbox
+    assert pushes[0][1]["caller"] == "Home Assistant"
+    assert log[0] == "tone"  # preannounce
+    assert "audio_start" in log
+    assert ("audio_bytes", 6400) in log  # 0.2 s of 16 kHz 16-bit audio
+    assert "listen" in log and "stop_listening" in log
+    assert log[-1] == "hangup"
+    await hass.async_block_till_done()
+    assert hass.states.get(SATELLITE).attributes["in_call"] is False
+    assert not entry.runtime_data.calls
+
+
+async def test_declined_call_raises(
+    hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
+) -> None:
+    """Declining on the phone fails the action instead of waiting."""
+    entry = setup
+    client = await hass_client_no_auth()
+    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+
+    async def fake_push(self, token, payload, *, sandbox):
+        async def decline():
+            resp = await client.post(
+                f"/api/assist_call/calls/{payload['call_id']}/decline",
+                headers={"Authorization": f"Bearer {access}"},
+            )
+            assert resp.status == 200
+
+        hass.async_create_task(decline())
+
+    with (
+        patch(
+            "custom_components.assist_call.apns.APNsClient.async_send_voip", fake_push
+        ),
+        patch.object(
+            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+        ),
+        pytest.raises(HomeAssistantError, match="declined"),
+    ):
+        await hass.services.async_call(
+            "assist_satellite",
+            "announce",
+            {"entity_id": SATELLITE, "message": "hello"},
+            blocking=True,
+        )
+    assert not entry.runtime_data.calls
+
+
+async def test_bad_pairing_code(hass: HomeAssistant, setup, hass_client_no_auth):
+    """Wrong codes are rejected."""
+    client = await hass_client_no_auth()
+    resp = await client.post(
+        "/api/assist_call/pair",
+        json={"code": "nope", "client_id": f"{EXTERNAL_URL}/"},
+    )
+    assert resp.status == 401
+
+
+async def test_apns_jwt(hass: HomeAssistant) -> None:
+    """Provider tokens are ES256 JWTs with the key id in the header."""
+    import jwt
+
+    from custom_components.assist_call.apns import APNsClient
+
+    client = APNsClient(hass, "ABCDE12345", "KEY1234567", _p8(), "com.example.app")
+    token = client._provider_token()
+    assert jwt.get_unverified_header(token) == {
+        "alg": "ES256",
+        "kid": "KEY1234567",
+        "typ": "JWT",
+    }
+    assert jwt.decode(token, options={"verify_signature": False})["iss"] == "ABCDE12345"
+
+
+async def test_config_flow(hass: HomeAssistant) -> None:
+    """Bad keys are rejected, good ones create the entry."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "user"}
+    )
+    base = {"team_id": "ABCDE12345", "key_id": "KEY1234567", "bundle_id": "a.b.c"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**base, "private_key": "garbage"}
+    )
+    assert result["errors"] == {"private_key": "invalid_key"}
+    with patch("custom_components.assist_call.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**base, "private_key": _p8()}
+        )
+    assert result["type"] == "create_entry"
+    assert result["data"]["team_id"] == "ABCDE12345"
+    with patch("custom_components.assist_call.async_unload_entry", return_value=True):
+        await hass.config_entries.async_remove(result["result"].entry_id)
+
+
+async def test_start_conversation_multi_turn(
+    hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
+) -> None:
+    """The agent asks a follow-up; the phone keeps listening, then hangs up."""
+    from types import SimpleNamespace
+
+    entry = setup
+    client = await hass_client_no_auth()
+    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+
+    log: list = []
+    phone_tasks: list = []
+    turns = {"n": 0}
+
+    async def fake_push(self, token, payload, *, sandbox):
+        phone_tasks.append(
+            hass.async_create_task(_phone(client, access, payload["call_id"], log))
+        )
+
+    async def agent_pipeline(hass, *, event_callback, stt_stream, **kwargs):
+        turns["n"] += 1
+        event_callback(PipelineEvent(PipelineEventType.RUN_START, {}))
+        event_callback(PipelineEvent(PipelineEventType.STT_START, {}))
+        async for _chunk in stt_stream:
+            break
+        event_callback(
+            PipelineEvent(PipelineEventType.STT_END, {"stt_output": {"text": "hi"}})
+        )
+        event_callback(
+            PipelineEvent(
+                PipelineEventType.INTENT_END,
+                {
+                    "intent_output": {
+                        "continue_conversation": turns["n"] == 1,
+                        "response": {"speech": {"plain": {"speech": "Anything else?"}}},
+                    }
+                },
+            )
+        )
+        event_callback(
+            PipelineEvent(PipelineEventType.TTS_END, {"tts_output": {"token": "t"}})
+        )
+        event_callback(PipelineEvent(PipelineEventType.RUN_END, {}))
+
+    with (
+        patch(
+            "custom_components.assist_call.apns.APNsClient.async_send_voip", fake_push
+        ),
+        patch.object(
+            AssistCallSatellite, "_resolve_announcement_media_id", fake_resolve
+        ),
+        patch(
+            "homeassistant.components.assist_satellite.entity.async_get_pipeline",
+            return_value=SimpleNamespace(conversation_engine="conversation.llm"),
+        ),
+        patch(
+            "homeassistant.components.assist_satellite.entity.async_pipeline_from_audio_stream",
+            agent_pipeline,
+        ),
+        patch(
+            "homeassistant.components.tts.async_get_stream",
+            return_value=FakeStream(),
+        ),
+    ):
+        await hass.services.async_call(
+            "assist_satellite",
+            "start_conversation",
+            {"entity_id": SATELLITE, "start_message": "The AC is on.", "preannounce": False},
+            blocking=True,
+        )
+        await asyncio.wait_for(asyncio.gather(*phone_tasks), 10)
+
+    assert turns["n"] == 2
+    assert log.count("listen") == 2
+    # Announcement plus one spoken reply per turn.
+    assert log.count("audio_start") == 3
+    assert log[-1] == "hangup"

@@ -1,0 +1,90 @@
+"""Assist Call: Home Assistant calls your phone (CallKit) and talks to you."""
+
+from __future__ import annotations
+
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers.typing import ConfigType
+
+from .apns import APNsClient
+from .const import CONF_BUNDLE_ID, CONF_KEY_ID, CONF_PRIVATE_KEY, CONF_TEAM_ID, DOMAIN
+from .data import AssistCallConfigEntry, AssistCallData, DeviceStore, PairingManager
+from .http import async_register_views
+
+PLATFORMS = [
+    Platform.ASSIST_SATELLITE,
+    Platform.BUTTON,
+    Platform.IMAGE,
+    Platform.SELECT,
+]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the HTTP API."""
+    async_register_views(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) -> bool:
+    """Set up Assist Call."""
+    devices = DeviceStore(hass)
+    await devices.async_load()
+    entry.runtime_data = AssistCallData(
+        apns=APNsClient(
+            hass,
+            team_id=entry.data[CONF_TEAM_ID],
+            key_id=entry.data[CONF_KEY_ID],
+            private_key=entry.data[CONF_PRIVATE_KEY],
+            bundle_id=entry.data[CONF_BUNDLE_ID],
+        ),
+        devices=devices,
+        pairing=PairingManager(hass),
+    )
+
+    # Drop registry devices whose phone was removed while we were not running.
+    dev_reg = dr.async_get(hass)
+    for dev_entry in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+        ids = {i for d, i in dev_entry.identifiers if d == DOMAIN}
+        if entry.entry_id not in ids and not any(devices.get(i) for i in ids):
+            dev_reg.async_update_device(
+                dev_entry.id, remove_config_entry_id=entry.entry_id
+            )
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: AssistCallConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) -> bool:
+    """Unload."""
+    data = entry.runtime_data
+    for call in list(data.calls.values()):
+        await call.async_hangup("unavailable")
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        data.pairing.async_clear(notify=False)
+        await data.apns.async_close()
+    return unloaded
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: AssistCallConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Allow deleting a phone from the UI; this also signs the app out."""
+    ids = {i for d, i in device_entry.identifiers if d == DOMAIN}
+    if entry.entry_id in ids:
+        return False  # the hub device stays
+    for device_id in ids:
+        device = entry.runtime_data.devices.async_remove(device_id)
+        if device and device.refresh_token_id and (
+            token := hass.auth.async_get_refresh_token(device.refresh_token_id)
+        ):
+            hass.auth.async_remove_refresh_token(token)
+    return True

@@ -18,12 +18,24 @@ CONF_LINGER: Final = "linger"
 CONF_CALLER_NAME: Final = "caller_name"
 CONF_BARGE_IN: Final = "barge_in"
 CONF_LISTEN_TONE: Final = "listen_tone"
+CONF_BARGE_IN_SENSITIVITY: Final = "barge_in_sensitivity"
 CONF_GREETING: Final = "greeting"
 
 DEFAULT_RING_TIMEOUT: Final = 30
 DEFAULT_LINGER: Final = 6
 DEFAULT_CALLER_NAME: Final = "Home Assistant"
 DEFAULT_BARGE_IN: Final = True
+DEFAULT_BARGE_IN_SENSITIVITY: Final = 2
+# Interruption sensitivity, 1 (hardest to interrupt) to 5 (easiest):
+# (VAD speech probability, ms of speech needed, seconds after playback
+# starts before interrupting is possible).
+BARGE_IN_LEVELS: Final[dict[int, tuple[float, int, float]]] = {
+    1: (0.9, 1000, 1.5),
+    2: (0.85, 700, 1.0),
+    3: (0.75, 500, 0.8),
+    4: (0.65, 400, 0.6),
+    5: (0.6, 300, 0.4),
+}
 # When the phone beeps for "your turn": first (first time per call), always, never.
 LISTEN_TONE_OPTIONS: Final = ["first", "always", "never"]
 DEFAULT_LISTEN_TONE: Final = "first"

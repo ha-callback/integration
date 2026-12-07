@@ -46,12 +46,14 @@
           "ring_timeout": "Ring for",
           "linger": "Keep the line open after the last message for",
           "barge_in": "Let me interrupt",
+          "barge_in_sensitivity": "Interruption sensitivity",
           "listen_tone": "\"Your turn\" tone",
           "greeting": "Greeting"
         },
         "data_description": {
           "linger": "Lets a follow-up action in the same automation (for example, a confirmation) use the same call instead of ringing again.",
           "barge_in": "Talk over Home Assistant to interrupt it: it stops speaking and listens. Needs an up-to-date app; works best on the earpiece (speakerphone echo can cut replies short).",
+          "barge_in_sensitivity": "How easily talking interrupts Home Assistant: 1 needs a second of clear speech, 5 reacts to a short word. Lower it if background noise or speakerphone echo cuts Home Assistant off.",
           "listen_tone": "When the phone beeps to say it's listening.",
           "greeting": "Said at the start of every call, e.g. \"Hi.\" Templates work, e.g. {{ 'Good morning' if now().hour < 12 else 'Hello' }}. Leave empty for no greeting."
         }

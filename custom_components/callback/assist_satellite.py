@@ -44,6 +44,7 @@ from .const import (
     AUDIO_RATE,
     AUDIO_WIDTH,
     CONF_BARGE_IN,
+    CONF_BARGE_IN_SENSITIVITY,
     CONF_CALLER_NAME,
     CONF_GREETING,
     CONF_LINGER,
@@ -51,6 +52,7 @@ from .const import (
     CONF_RING_TIMEOUT,
     CONNECT_GRACE,
     DEFAULT_BARGE_IN,
+    DEFAULT_BARGE_IN_SENSITIVITY,
     DEFAULT_CALLER_NAME,
     DEFAULT_GREETING,
     DEFAULT_LINGER,
@@ -221,6 +223,9 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             device.device_id,
             answer_timeout=ring_timeout + CONNECT_GRACE,
             barge_in=bool(self._option(CONF_BARGE_IN, DEFAULT_BARGE_IN)),
+            barge_in_sensitivity=int(
+                self._option(CONF_BARGE_IN_SENSITIVITY, DEFAULT_BARGE_IN_SENSITIVITY)
+            ),
         )
         call.add_end_listener(self._on_call_ended)
         data.calls[call.call_id] = call
@@ -468,6 +473,9 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             self._device.device_id,
             answer_timeout=APP_CALL_CONNECT_TIMEOUT,
             barge_in=bool(self._option(CONF_BARGE_IN, DEFAULT_BARGE_IN)),
+            barge_in_sensitivity=int(
+                self._option(CONF_BARGE_IN_SENSITIVITY, DEFAULT_BARGE_IN_SENSITIVITY)
+            ),
         )
         call.add_end_listener(self._on_call_ended)
         data.calls[call.call_id] = call

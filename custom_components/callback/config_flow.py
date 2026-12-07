@@ -27,6 +27,7 @@ from homeassistant.helpers.selector import (
 from .apns import validate_private_key
 from .const import (
     CONF_BARGE_IN,
+    CONF_BARGE_IN_SENSITIVITY,
     CONF_BUNDLE_ID,
     CONF_CALLER_NAME,
     CONF_GREETING,
@@ -37,6 +38,7 @@ from .const import (
     CONF_RING_TIMEOUT,
     CONF_TEAM_ID,
     DEFAULT_BARGE_IN,
+    DEFAULT_BARGE_IN_SENSITIVITY,
     DEFAULT_CALLER_NAME,
     DEFAULT_GREETING,
     DEFAULT_LINGER,
@@ -189,6 +191,16 @@ class CallbackOptionsFlow(OptionsFlow):
                         CONF_BARGE_IN,
                         default=opts.get(CONF_BARGE_IN, DEFAULT_BARGE_IN),
                     ): bool,
+                    vol.Required(
+                        CONF_BARGE_IN_SENSITIVITY,
+                        default=opts.get(
+                            CONF_BARGE_IN_SENSITIVITY, DEFAULT_BARGE_IN_SENSITIVITY
+                        ),
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=1, max=5, step=1, mode=NumberSelectorMode.SLIDER
+                        )
+                    ),
                     vol.Required(
                         CONF_LISTEN_TONE,
                         default=opts.get(CONF_LISTEN_TONE, DEFAULT_LISTEN_TONE),

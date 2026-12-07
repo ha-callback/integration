@@ -62,6 +62,11 @@ async def test_barge_in_during_question(
     """Talking over the question stops it and starts the caller's turn."""
     client = await hass_client_no_auth()
     access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    # Most sensitive: 0.3 s of speech, 0.4 s after the question starts.
+    hass.config_entries.async_update_entry(
+        setup, options={**setup.options, "barge_in_sensitivity": 5}
+    )
+    await hass.async_block_till_done()
     messages: list = []
     tasks = []
     heard: list[bytes] = []
@@ -303,4 +308,32 @@ def test_no_barge_in_when_not_playing() -> None:
             call._on_mic_audio(SPEECH)  # noqa: SLF001
     assert call.stats["barge_ins"] == 0
     assert not call.barged_in
+    hass.loop.close()
+
+
+def test_sensitivity_levels() -> None:
+    """Lower sensitivity needs more speech, later, before it interrupts."""
+    from custom_components.callback.call import CallSession
+
+    hass = SimpleNamespace(loop=asyncio.new_event_loop())
+
+    def frames_to_interrupt(level: int) -> int:
+        call = CallSession(hass, "c", "d", barge_in=True, barge_in_sensitivity=level)  # type: ignore[arg-type]
+        call.expect_reply = True
+        call._playing[1] = 0.0  # noqa: SLF001  (playing for a long time)
+        hit: list[bool] = []
+        with (
+            patch.object(SpeechDetector, "is_speech", fake_is_speech),
+            patch.object(CallSession, "_async_barge_in", lambda self: hit.append(True)),
+        ):
+            for n in range(1, 200):
+                call._on_mic_audio(SPEECH)  # noqa: SLF001
+                if hit:
+                    return n
+        return 0
+
+    assert frames_to_interrupt(5) == 30
+    assert frames_to_interrupt(2) == 70  # the default
+    assert frames_to_interrupt(1) == 100
+    assert frames_to_interrupt(99) == 30  # clamped
     hass.loop.close()

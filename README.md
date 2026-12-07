@@ -264,6 +264,11 @@ AI agent that can control Home Assistant, it knows about every entity you've exp
   speaking and listens; what you said becomes your next turn. Works best on
   the earpiece: on speakerphone, echo can occasionally cut a reply short. Turn
   it off with **Let me interrupt** in Callback's options.
+- **Interruption sensitivity:** a slider from 1 to 5 (default 2). At 1 you
+  need about a second of clear speech, starting at least 1.5 s into what Home
+  Assistant is saying; at 5 a short word does it, 0.4 s in. Lower it if
+  background noise or echo cuts Home Assistant off; raise it if it's hard to
+  get a word in.
 - **Greeting:** every call starts with "Hi." (option **Greeting**; a
   template like `{{ 'Good morning' if now().hour < 12 else 'Hello' }}` works;
   empty for none). It's said once per call, after the chime if there is one.

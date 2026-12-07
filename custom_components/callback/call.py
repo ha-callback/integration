@@ -23,7 +23,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 
 from .audio import PcmFormat, SpeechDetector
-from .const import AUDIO_CHUNK_BYTES
+from .const import AUDIO_CHUNK_BYTES, BARGE_IN_LEVELS, DEFAULT_BARGE_IN_SENSITIVITY
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,7 +39,6 @@ PHONE_LOG_LINES = 60
 # with the words that triggered it (16 kHz 16-bit mono: 32000 bytes/s).
 PREROLL_BYTES = 32000 * 6 // 10
 # Ignore barge-in right after playback starts (echo settling, our own tone).
-BARGE_IN_HOLDOFF = 0.4
 
 
 class CallError(HomeAssistantError):
@@ -60,11 +59,13 @@ class CallSession:
         device_id: str,
         answer_timeout: float = 60,
         barge_in: bool = False,
+        barge_in_sensitivity: int = DEFAULT_BARGE_IN_SENSITIVITY,
     ) -> None:
         """Initialize.
 
         barge_in: let the caller interrupt Home Assistant while it speaks
         (needs an app that streams its microphone on "stream_mic").
+        barge_in_sensitivity: 1 (hardest to interrupt) to 5 (easiest).
         """
         self.hass = hass
         self.call_id = call_id
@@ -101,7 +102,11 @@ class CallSession:
         # audio goes through a speech detector instead of being dropped.
         self.barge_in = barge_in
         self.expect_reply = False  # set while a conversation can follow
-        self._detector: SpeechDetector | None = SpeechDetector() if barge_in else None
+        level = min(max(int(barge_in_sensitivity), 1), 5)
+        threshold, min_speech_ms, self._holdoff = BARGE_IN_LEVELS[level]
+        self._detector: SpeechDetector | None = (
+            SpeechDetector(threshold, min_speech_ms) if barge_in else None
+        )
         self._playing: dict[int, float] = {}  # play id -> start time
         self._preroll: deque[bytes] = deque()
         self._preroll_bytes = 0
@@ -439,7 +444,7 @@ class CallSession:
         while self._preroll_bytes > PREROLL_BYTES and len(self._preroll) > 1:
             self._preroll_bytes -= len(self._preroll.popleft())
         now = time.monotonic()
-        playing = [t for t in self._playing.values() if now - t >= BARGE_IN_HOLDOFF]
+        playing = [t for t in self._playing.values() if now - t >= self._holdoff]
         if not (self.expect_reply and playing):
             self._detector.reset()
             return

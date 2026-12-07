@@ -526,3 +526,49 @@ async def test_pairing_image(hass: HomeAssistant, setup, hass_admin_user) -> Non
     image = await async_get_image(hass, "image.callback_pairing_qr_code")
     assert image.content_type == "image/png"
     assert image.content.startswith(b"\x89PNG")
+
+
+async def test_oauth_redirect(hass: HomeAssistant, setup, hass_client_no_auth) -> None:
+    """The OAuth redirect URI forwards code/state to the app, nothing else."""
+    from homeassistant.components.auth import indieauth
+
+    client = await hass_client_no_auth()
+    resp = await client.get(
+        "/api/callback/oauth/redirect",
+        params={"code": "abc", "state": "s t&x", "storeToken": "true"},
+        allow_redirects=False,
+    )
+    assert resp.status == 302
+    assert resp.headers["Location"] == "hacallback://auth-callback?code=abc&state=s+t%26x"
+    assert resp.headers["Cache-Control"] == "no-store"
+
+    resp = await client.get(
+        "/api/callback/oauth/redirect",
+        params={"error": "access_denied"},
+        allow_redirects=False,
+    )
+    assert resp.headers["Location"] == "hacallback://auth-callback?error=access_denied"
+
+    # Without a code it answers 400: the apps use this to check the
+    # integration is installed before opening the sign-in sheet.
+    resp = await client.get("/api/callback/oauth/redirect", allow_redirects=False)
+    assert resp.status == 400
+
+    # Home Assistant accepts it as redirect_uri for the server's own URL as
+    # client_id, without fetching a client page (so it works offline).
+    with patch.object(indieauth, "fetch_redirect_uris", side_effect=AssertionError):
+        assert await indieauth.verify_redirect_uri(
+            hass,
+            f"{EXTERNAL_URL}/",
+            f"{EXTERNAL_URL}/api/callback/oauth/redirect",
+            request_scheme="https",
+            request_netloc="ha.example.com",
+        )
+        for local in ("http://homeassistant.local:8123", "http://192.168.1.10:8123"):
+            assert await indieauth.verify_redirect_uri(
+                hass,
+                f"{local}/",
+                f"{local}/api/callback/oauth/redirect",
+                request_scheme="http",
+                request_netloc=local.split("//")[1],
+            )

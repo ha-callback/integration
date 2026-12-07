@@ -6,10 +6,11 @@ info:
     HTTP API that the Callback phone apps use against a Home Assistant
     server running the `callback` custom integration.
 
-    Authentication uses Home Assistant's own OAuth-style tokens. Apps obtain
-    them either with Home Assistant's login flow (`/auth/login_flow`,
-    `/auth/token`, not described here) or with a one-time pairing code
-    (`POST /api/callback/pair`). Either way the client id is the server's
+    Authentication uses Home Assistant's own OAuth tokens. Apps obtain them
+    either with "Sign in with Home Assistant" (OAuth authorization code + PKCE
+    via `/auth/authorize` and `/auth/token`, with
+    `GET /api/callback/oauth/redirect` as redirect URI) or with a one-time
+    pairing code (`POST /api/callback/pair`). Either way the client id is the server's
     origin with a trailing slash (e.g. `https://ha.example.com/`) and
     access tokens are refreshed via `POST /auth/token`
     (`grant_type=refresh_token`).
@@ -24,6 +25,32 @@ servers:
 security:
   - homeAssistantToken: []
 paths:
+  /api/callback/oauth/redirect:
+    get:
+      operationId: oauthRedirect
+      summary: OAuth redirect URI for "Sign in with Home Assistant"
+      description: |
+        Apps sign in with Home Assistant's OAuth authorization code flow
+        (`/auth/authorize` → `/auth/token`) using PKCE (S256), with
+        `client_id` = the server's origin plus `/` and `redirect_uri` = this
+        endpoint on the same origin. Home Assistant accepts that pair without
+        fetching a client page. This endpoint forwards the result to
+        `hacallback://auth-callback`, which the system sign-in sheet hands back
+        to the app. Only `code`, `state`, `error` and `error_description` are
+        forwarded. Without `code` or `error` it answers 400, which apps use to
+        check that the integration is installed.
+      security: []
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+        - { name: error_description, in: query, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to `hacallback://auth-callback?code=...&state=...`
+          headers:
+            Location: { schema: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
   /api/callback/pair:
     post:
       operationId: pair

@@ -40,6 +40,10 @@ SIGNAL_DEVICE_ADDED: Final = f"{DOMAIN}_device_added"
 SIGNAL_PAIRING_UPDATED: Final = f"{DOMAIN}_pairing_updated"
 
 URL_PAIR: Final = "/api/callback/pair"
+URL_OAUTH_REDIRECT: Final = "/api/callback/oauth/redirect"
+# Where URL_OAUTH_REDIRECT sends the browser: the app's sign-in sheet
+# (ASWebAuthenticationSession) intercepts this scheme.
+APP_OAUTH_CALLBACK: Final = f"{APP_URL_SCHEME}://auth-callback"
 URL_DEVICES: Final = "/api/callback/devices"
 URL_DEVICE: Final = "/api/callback/devices/{device_id}"
 URL_DECLINE: Final = "/api/callback/calls/{call_id}/decline"

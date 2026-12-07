@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from html import escape
 from http import HTTPStatus
 import logging
 from typing import Any
+from urllib.parse import urlencode
 
 from aiohttp import web
 import voluptuous as vol
@@ -25,12 +27,14 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
+    APP_OAUTH_CALLBACK,
     DOMAIN,
     SIGNAL_DEVICE_ADDED,
     URL_CALL_WS,
     URL_DECLINE,
     URL_DEVICE,
     URL_DEVICES,
+    URL_OAUTH_REDIRECT,
     URL_PAIR,
 )
 from .data import CallbackConfigEntry, PhoneDevice
@@ -46,6 +50,7 @@ PLATFORMS = ["ios", "android", "macos", "visionos"]
 def async_register_views(hass: HomeAssistant) -> None:
     """Register the views (once, independent of the config entry)."""
     for view in (
+        OAuthRedirectView,
         PairView,
         DevicesView,
         DeviceView,
@@ -71,6 +76,45 @@ def _not_ready() -> web.Response:
 
 def _may_use(user: User, device: PhoneDevice) -> bool:
     return user.is_admin or user.id == device.user_id
+
+
+class OAuthRedirectView(HomeAssistantView):
+    """OAuth redirect URI for the apps' "Sign in with Home Assistant".
+
+    The apps use the server's own URL as client_id and this endpoint, on the
+    same host, as redirect_uri, so Home Assistant accepts it without fetching
+    anything (works offline, no hosted page needed). It forwards the
+    authorization result to the app's URL scheme, where the system sign-in
+    sheet hands it back to the app. The target is fixed, so this is not an
+    open redirect; the code is useless without the app's PKCE verifier.
+    """
+
+    url = URL_OAUTH_REDIRECT
+    name = "api:callback:oauth_redirect"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        """Forward code/state (or error) to the app."""
+        params = {
+            key: request.query[key]
+            for key in ("code", "state", "error", "error_description")
+            if key in request.query
+        }
+        if "code" not in params and "error" not in params:
+            # Also lets the apps check that the integration is installed.
+            return self.json_message("Missing code", HTTPStatus.BAD_REQUEST)
+        target = f"{APP_OAUTH_CALLBACK}?{urlencode(params)}"
+        # A plain 302 is enough for the sign-in sheet; the page is a fallback
+        # for browsers that don't follow redirects to app URLs.
+        return web.Response(
+            status=HTTPStatus.FOUND,
+            headers={"Location": target, "Cache-Control": "no-store"},
+            content_type="text/html",
+            text=(
+                "<!doctype html><meta charset=utf-8><title>Callback</title>"
+                f'<p><a href="{escape(target)}">Return to the Callback app</a></p>'
+            ),
+        )
 
 
 class PairView(HomeAssistantView):

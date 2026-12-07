@@ -1,0 +1,184 @@
+# CONTEXT: integration
+
+Handoff notes for picking this project up in a new session. Read this first,
+then `README.md`. The other repos have their own `CONTEXT.md`.
+
+## The project
+
+**Callback for Home Assistant**: Home Assistant phones you. It rings the phone
+like a real call (CallKit on Apple, Telecom on Android), speaks with Home
+Assistant's text-to-speech, listens with its speech-to-text, and acts on the
+answer. It can call one phone, several, or all paired phones.
+
+Four repos in the GitHub org `ha-callback`, all MIT:
+
+| Repo | What | Stack |
+| --- | --- | --- |
+| `integration` | Home Assistant custom integration, domain `callback` | Python 3.14, Home Assistant 2026.12+ |
+| `ios` | One universal app: iPhone, iPad, Apple Vision Pro, plus a native macOS app (not Catalyst) | Swift / SwiftUI, XcodeGen |
+| `android` | Android app | Kotlin / Jetpack Compose |
+| `relay` | Stateless push relay, so the publisher's APNs/Firebase keys never ship in the apps | Python 3.13, aiohttp, Docker |
+
+The apps are distributed through the App Store and Google Play; the integration
+through Home Assistant's Marketplace (core 2026.12, the successor to HACS, which
+still reads `hacs.json` and the `hacs/default` catalog).
+
+Brand: "Callback for Home Assistant". URL scheme: `hacallback://`. Bundle and
+application id are still the placeholder `com.example.hacallback`.
+
+### How a call works
+
+1. An automation runs `callback.announce`, `callback.ask_question` or
+   `callback.start_conversation` (shown in the UI as "Call and ask a question
+   (AI)"), or the standard `assist_satellite.*` actions on a phone's satellite
+   entity.
+2. The integration asks the relay to ring the phone: APNs VoIP push (iOS,
+   iPadOS, visionOS), APNs time-sensitive alert (macOS), or FCM high-priority
+   data message (Android). Relay tokens are the push token AES-GCM-encrypted
+   with the relay's secret, so the relay has no database.
+3. The phone rings, and connects a WebSocket to
+   `/api/callback/calls/{call_id}/ws` on Home Assistant as soon as it rings
+   (so other phones can be told "answered elsewhere").
+4. On that socket, server to app: `audio_start`, binary 16 kHz 16-bit mono
+   PCM (streamed as it's synthesized), `audio_end`, `tone`, `play_url`,
+   `listen{tone}`, `stop_listening`, `stream_mic{enabled}`, `stop_playback`,
+   `transcript`, `hangup`, `cancel`. App to server: `ringing`, `ready`,
+   `played`, `decline{reason}`, `hangup`, `log{message}`, binary microphone
+   audio.
+5. Barge-in: with `stream_mic` the app streams its mic for the whole call
+   (with echo cancellation). Home Assistant runs its micro VAD while audio
+   plays. When the caller talks over it, it sends `stop_playback` and starts
+   the caller's turn with a 0.6 s pre-roll, then `listen` with `tone: false`.
+   Sensitivity is an integration option (1–5, default 2).
+6. Audio never goes through the relay.
+
+The protocol is specified in the integration repo: `spec/openapi.yaml` (HTTP)
+and `spec/asyncapi.yaml` (WebSocket). `tests/test_spec_contract.py` checks the
+code against them. Keep the spec, the integration and both apps in step.
+
+Sign-in, two ways: **OAuth** with Home Assistant's own login page (IndieAuth
+`client_id` = the Home Assistant origin + `/`, `redirect_uri` =
+`<origin>/api/callback/oauth/redirect`, which forwards to
+`hacallback://auth-callback`, PKCE S256), or **QR pairing** from the
+integration.
+
+### Working conventions
+
+- Commit and push straight to `main` (no PRs so far). CI runs on every push;
+  check it went green.
+- Don't add model names to commits or code. Commits end with a
+  `Co-Authored-By:` trailer.
+- Bump the integration's `manifest.json` version for user-visible changes.
+- Home Assistant APIs move fast. Check against the installed 2026.12 source,
+  not memory (e.g. `async_accept_pipeline_from_satellite(..., context=...)`,
+  `helpers.target`, object selector `fields`).
+
+## This repo
+
+The Home Assistant integration, domain `callback`, version **0.11.0**.
+Needs Home Assistant 2026.12.0+ (`hacs.json`).
+
+```
+custom_components/callback/
+  __init__.py        setup; registers the actions in async_setup
+  config_flow.py     setup (App Store relay or own APNs key), reconfigure, options
+  assist_satellite.py  CallbackSatellite: one assist_satellite entity per phone;
+                     announce / ask_question / start_conversation, greeting,
+                     streaming replies, barge-in turns, hold_call/release_call
+  call.py            CallSession: the per-call WebSocket, playback ids, mic
+                     queue, barge-in detection (pre-roll, hold-off)
+  audio.py           TTS WAV streaming to PCM, SpeechDetector (micro VAD)
+  services.py        callback.announce / ask_question / start_conversation,
+                     ring-first vs everyone, the ask_question dialogue
+  http.py            pairing, OAuth redirect, device registration, call API, WS
+  push.py, apns.py   ringing through the relay, or directly via APNs
+  data.py, status.py, sensor.py, binary_sensor.py, button.py, select.py,
+  image.py, diagnostics.py, entity.py
+  services.yaml, strings.json, translations/en.json
+spec/openapi.yaml, spec/asyncapi.yaml   the app protocol (source of truth)
+examples/*.yaml                         example automations
+tests/                                  pytest, 43 tests
+```
+
+## Options (Settings → Devices & services → Callback → Configure)
+
+Caller name, **Greeting** (default "Hi.", template, empty = none), ring
+timeout, linger, **Let me interrupt** (barge-in, on), **Interruption
+sensitivity** (slider 1–5, default 2; levels in `const.BARGE_IN_LEVELS`:
+VAD threshold, ms of speech needed, hold-off after playback starts),
+**"Your turn" tone** (first / always / never).
+
+## The actions
+
+- `callback.announce`: call, say a message, hang up.
+- `callback.ask_question` ("Call and ask a question"): a structured dialogue,
+  built fully in the UI. `answers` is an object selector list. Each answer has
+  `sentences`, `response` (said first), `action` (the standard action editor,
+  any sequence), `response_after` (said after the actions), and an optional
+  `id` (defaults to the first sentence without optional words). If an answer
+  isn't understood: "Sorry, I didn't get that." + the question, then "I still
+  didn't get that. You can say 'yes' or 'no'.", then give up. Options
+  (confirm, retry, mode, preannounce) sit in a collapsed section. `entities`
+  and `fallback_to_assistant` are still accepted in YAML, but are hidden from
+  the UI.
+- `callback.start_conversation` ("Call and ask a question (AI)"): the phone's
+  AI conversation agent handles the reply. `entities` (names and state go into
+  the prompt), `extra_system_prompt` (shown as "Instructions"). It refuses the
+  built-in Assist agent.
+- All of them take any target, or none (= every phone). `mode: first` rings
+  all phones and the first to answer wins; `mode: everyone` calls each phone.
+
+## Develop and test
+
+```bash
+python3.14 -m venv .venv && . .venv/bin/activate
+```
+
+```bash
+pip install -r requirements_test.txt
+```
+
+```bash
+pytest
+```
+
+The tests use the official `pytest-homeassistant==2026.12.0`. The old
+`pytest-homeassistant-custom-component` doesn't work with 2026.12. CI
+(`.github/workflows/validate.yml`) runs hassfest, the HACS/Marketplace action
+and pytest. Lint with `ruff check custom_components tests --select
+E,F,W,B,UP,SIM --ignore E501`.
+
+Tests simulate the phone over the real WebSocket (`tests/test_call_flow.py`:
+`_pair_and_register`, `_phone`, `FakeStream`, `fake_resolve`), and patch
+`async_pipeline_from_audio_stream` to script what speech-to-text "hears".
+`SpeechDetector.is_speech` is patched in barge-in tests (any non-zero audio
+counts as speech).
+
+To check the UI, run Home Assistant 2026.12 with this folder symlinked into
+`config/custom_components` and `callback:` in `configuration.yaml`. The
+actions register in `async_setup`, so they appear even without a config
+entry. Then open a script in the editor. The "No target set" badge on our
+actions is the frontend's and can't be turned off: no target means all phones.
+
+## History, briefly
+
+- 0.7: ask_question became a dialogue (confirm, act, retry with hints).
+- 0.8: streaming TTS and replies, barge-in, listen-tone option.
+- 0.9: greeting at the start of every call.
+- 0.10: interruption sensitivity slider, less sensitive by default.
+- 0.11: ask_question built in the UI; AI version renamed; `response_after`.
+
+Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
+failure doesn't give a silent call). `context=` must be passed explicitly to
+`async_accept_pipeline_from_satellite` in 2026.12.
+
+## Open items
+
+- Nothing tested on a real device since 0.8: streaming, barge-in, sensitivity
+  levels, the greeting, `response_after`. Ask the user how calls behave.
+- Marketplace submission: set the GitHub description and topics, add a
+  `home-assistant/brands` entry, then remove the `ignore:` line in
+  `validate.yml`.
+- The Android app doesn't yet support `stream_mic`, `stop_playback`, the
+  `listen.tone` flag or streamed playback (see the android repo's
+  CONTEXT.md). The integration copes: barge-in simply never triggers.

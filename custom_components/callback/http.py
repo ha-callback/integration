@@ -30,6 +30,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     APP_OAUTH_CALLBACK,
+    CONF_PRIVATE_KEY,
+    CONF_RELAY_URL,
     DOMAIN,
     SIGNAL_DEVICE_ADDED,
     URL_CALL_WS,
@@ -70,6 +72,17 @@ def get_loaded_entry(hass: HomeAssistant) -> CallbackConfigEntry | None:
         if entry.state is ConfigEntryState.LOADED:
             return entry
     return None
+
+
+def relay_url_for_phones(entry: CallbackConfigEntry) -> str | None:
+    """The relay phones should register with, only when they need one.
+
+    With its own APNs key Home Assistant pushes directly, so phones send
+    their push token instead.
+    """
+    if CONF_PRIVATE_KEY in entry.data:
+        return None
+    return entry.options.get(CONF_RELAY_URL) or None
 
 
 def _not_ready() -> web.Response:
@@ -186,15 +199,16 @@ class DevicesView(HomeAssistantView):
         if (entry := get_loaded_entry(hass)) is None:
             return _not_ready()
         user: User = request[KEY_HASS_USER]
-        return self.json(
-            {
-                "devices": [
-                    {"device_id": d.device_id, "name": d.name}
-                    for d in entry.runtime_data.devices
-                    if _may_use(user, d)
-                ]
-            }
-        )
+        body: dict[str, Any] = {
+            "devices": [
+                {"device_id": d.device_id, "name": d.name}
+                for d in entry.runtime_data.devices
+                if _may_use(user, d)
+            ]
+        }
+        if relay_url := relay_url_for_phones(entry):
+            body["relay_url"] = relay_url
+        return self.json(body)
 
     @RequestDataValidator(
         vol.Schema(

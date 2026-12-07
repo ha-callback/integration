@@ -82,6 +82,7 @@ Needs Home Assistant 2026.12.0+ (`hacs.json`).
 custom_components/callback/
   __init__.py        setup; registers the actions in async_setup
   config_flow.py     setup (App Store relay or own APNs key), reconfigure, options
+                     (incl. the push relay address, App Store mode only)
   assist_satellite.py  CallbackSatellite: one assist_satellite entity per phone;
                      announce / ask_question / start_conversation, greeting,
                      streaming replies, barge-in turns, hold_call/release_call
@@ -90,14 +91,16 @@ custom_components/callback/
   audio.py           TTS WAV streaming to PCM, SpeechDetector (micro VAD)
   services.py        callback.announce / ask_question / start_conversation,
                      ring-first vs everyone, the ask_question dialogue
-  http.py            pairing, OAuth redirect, device registration, call API, WS
+  http.py            pairing, OAuth redirect, device registration, call API, WS;
+                     GET devices sends `relay_url` only when phones need a relay
+                     (no own APNs key and a relay set), else phones send voip_token
   push.py, apns.py   ringing through the relay, or directly via APNs
   data.py, status.py, sensor.py, binary_sensor.py, button.py, select.py,
   image.py, diagnostics.py, entity.py
   services.yaml, strings.json, translations/en.json
 spec/openapi.yaml, spec/asyncapi.yaml   the app protocol (source of truth)
 examples/*.yaml                         example automations
-tests/                                  pytest, 43 tests
+tests/                                  pytest, 50 tests
 ```
 
 ## Options (Settings → Devices & services → Callback → Configure)

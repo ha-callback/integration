@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
+from yarl import URL
 
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -22,6 +23,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .apns import validate_private_key
@@ -35,6 +37,7 @@ from .const import (
     CONF_LINGER,
     CONF_LISTEN_TONE,
     CONF_PRIVATE_KEY,
+    CONF_RELAY_URL,
     CONF_RING_TIMEOUT,
     CONF_TEAM_ID,
     DEFAULT_BARGE_IN,
@@ -75,6 +78,11 @@ def _validate(user_input: dict[str, Any]) -> dict[str, str]:
     if len(user_input[CONF_KEY_ID].strip()) != 10:
         errors[CONF_KEY_ID] = "invalid_key_id"
     return errors
+
+
+def _is_https_url(text: str) -> bool:
+    url = URL(text)
+    return url.scheme == "https" and bool(url.host)
 
 
 def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
@@ -151,13 +159,32 @@ class CallbackOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Edit options."""
+        errors: dict[str, str] = {}
+        uses_relay = CONF_PRIVATE_KEY not in self.config_entry.data
         if user_input is not None:
             # An emptied (optional) greeting means no greeting.
             user_input.setdefault(CONF_GREETING, "")
-            return self.async_create_entry(data=user_input)
-        opts = self.config_entry.options
+            if uses_relay:
+                relay_url = user_input.get(CONF_RELAY_URL, "").strip().rstrip("/")
+                user_input[CONF_RELAY_URL] = relay_url
+                if relay_url and not _is_https_url(relay_url):
+                    errors[CONF_RELAY_URL] = "invalid_relay_url"
+            if not errors:
+                return self.async_create_entry(data=user_input)
+        opts = {**self.config_entry.options, **(user_input or {})}
+        relay_field: dict[Any, Any] = {}
+        if uses_relay:
+            # Only the App Store app uses a relay; a self-built one is pushed
+            # to directly with the APNs key.
+            relay_field = {
+                vol.Optional(
+                    CONF_RELAY_URL,
+                    description={"suggested_value": opts.get(CONF_RELAY_URL, "")},
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+            }
         return self.async_show_form(
             step_id="init",
+            errors=errors,
             data_schema=vol.Schema(
                 {
                     vol.Required(
@@ -211,6 +238,7 @@ class CallbackOptionsFlow(OptionsFlow):
                             mode=SelectSelectorMode.DROPDOWN,
                         )
                     ),
+                    **relay_field,
                 }
             ),
         )

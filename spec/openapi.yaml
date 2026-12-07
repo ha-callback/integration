@@ -96,6 +96,15 @@ paths:
                 type: object
                 required: [devices]
                 properties:
+                  relay_url:
+                    type: string
+                    format: uri
+                    description: |
+                      Only present when phones need a push relay: Home Assistant
+                      has no APNs key of its own and a relay is set in the
+                      integration's options. The app registers with this relay
+                      and sends `push_url` + `relay_token`. Without it the app
+                      sends its push token as `voip_token`.
                   devices:
                     type: array
                     items:

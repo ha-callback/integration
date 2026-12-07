@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from unittest.mock import patch
 
@@ -54,8 +55,7 @@ async def _phone(client, access, call_id, log, *, answer, delay=0.0):
         if not ws.closed:
             await ws.send_json({"type": "ready"})
 
-    if answer:
-        asyncio.get_running_loop().create_task(pick_up())
+    picker = asyncio.get_running_loop().create_task(pick_up()) if answer else None
     async for msg in ws:
         if msg.type.name == "BINARY":
             continue
@@ -71,6 +71,10 @@ async def _phone(client, access, call_id, log, *, answer, delay=0.0):
         elif data["type"] in ("hangup", "cancel"):
             log.append(("reason", data["reason"]))
             break
+    if picker is not None:
+        picker.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await picker
     await ws.close()
 
 
@@ -150,8 +154,9 @@ async def test_target_one_device(hass: HomeAssistant, phones) -> None:
             )
         )
 
-    device = dr.async_get(hass).async_get_device(
-        identifiers={(DOMAIN, "cccccccc-0000-0000-0000-000000000003")}
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    device = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, "cccccccc-0000-0000-0000-000000000003"), entry.entry_id
     )
     p1, p2, p3, p4 = _patches(fake_push)
     with p1, p2, p3, p4:

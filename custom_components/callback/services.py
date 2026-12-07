@@ -36,7 +36,10 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.service import async_extract_referenced_entity_ids
+from homeassistant.helpers.target import (
+    TargetSelection,
+    async_extract_referenced_entity_ids,
+)
 
 from .call import CallSession
 from .const import DOMAIN
@@ -159,7 +162,7 @@ def _async_targets(hass: HomeAssistant, call: ServiceCall) -> list[CallbackSatel
     ) in (ENTITY_MATCH_ALL, [ENTITY_MATCH_ALL]):
         return satellites
 
-    selected = async_extract_referenced_entity_ids(hass, call)
+    selected = async_extract_referenced_entity_ids(hass, TargetSelection(call.data))
     wanted = selected.referenced | selected.indirectly_referenced
     chosen = [sat for sat in satellites if sat.entity_id in wanted]
     if not chosen:

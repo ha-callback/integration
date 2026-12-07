@@ -90,7 +90,9 @@ class PairView(HomeAssistantView):
             return _not_ready()
 
         client_id = data["client_id"]
-        if not indieauth.verify_client_id(client_id):
+        if not indieauth.verify_client_id(
+            client_id, request_scheme=request.scheme, request_netloc=request.host
+        ):
             return self.json_message("Invalid client_id", HTTPStatus.BAD_REQUEST)
 
         user_id = entry.runtime_data.pairing.async_redeem(data["code"])
@@ -218,7 +220,9 @@ class DeviceView(HomeAssistantView):
             return self.json_message("Not your device", HTTPStatus.FORBIDDEN)
 
         dev_reg = dr.async_get(hass)
-        if dev_entry := dev_reg.async_get_device(identifiers={(DOMAIN, device_id)}):
+        if dev_entry := dev_reg.async_get_device_by_identifier(
+            (DOMAIN, device_id), entry.entry_id
+        ):
             # Removes the device and its entities. The app revokes its own token.
             dev_reg.async_update_device(
                 dev_entry.id, remove_config_entry_id=entry.entry_id

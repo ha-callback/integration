@@ -32,7 +32,7 @@ automation ──► callback.ask_question ──► Callback integration
 
 ## Requirements
 
-- Home Assistant 2025.7 or newer.
+- Home Assistant 2026.12 or newer.
 - An Assist pipeline with speech-to-text and text-to-speech (Home Assistant
   Cloud, or Whisper + Piper), under Settings → Voice assistants.
 - Remote access (Home Assistant Cloud or your own HTTPS URL) if you want calls
@@ -212,6 +212,8 @@ fields or WebSocket messages drift from the specs. Version the specs with the
 integration's releases, and have the apps say which spec version they implement.
 
 ## Development
+
+Python 3.14 is required, as for Home Assistant 2026.12.
 
 ```bash
 pip install -r requirements_test.txt

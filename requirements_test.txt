@@ -1,10 +1,17 @@
-pytest-homeassistant-custom-component
+# Upgrade pytest-homeassistant together with the minimum Home Assistant version.
+pytest-homeassistant==2026.12.0
+# The integration's own requirements (manifest.json)
 h2==4.4.1
 segno==1.6.6
-hassil
-home-assistant-intents
-pymicro-vad
-pyspeex-noise
-mutagen
-ha-ffmpeg
 pyyaml
+# Requirements of the Home Assistant 2026.12.0 components the integration
+# depends on (assist_pipeline, assist_satellite, conversation, tts, ...)
+aiohasupervisor==0.11.0
+gazetteer-matcher==1.1.0
+ha-ffmpeg==3.2.2
+hassil==3.13.1
+home-assistant-intents==2026.12.1
+ifaddr==0.2.0
+mutagen==1.48.1
+pymicro-vad==1.0.1
+pyspeex-noise==1.0.2

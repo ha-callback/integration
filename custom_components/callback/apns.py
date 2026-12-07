@@ -1,7 +1,8 @@
 """Minimal APNs client for sending VoIP (PushKit) pushes.
 
 Uses token based authentication (.p8 key from the Apple developer portal).
-APNs only speaks HTTP/2, hence httpx with the h2 extra.
+APNs only speaks HTTP/2, hence httpx2 (Home Assistant's HTTP client since
+2026.12) with the h2 package.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
-import httpx
+import httpx2
 import jwt
 
 from homeassistant.core import HomeAssistant
@@ -87,19 +88,19 @@ class APNsClient:
         self._key_id = key_id
         self._private_key = private_key.strip()
         self._bundle_id = bundle_id
-        self._client: httpx.AsyncClient | None = None
+        self._client: httpx2.AsyncClient | None = None
         self._jwt: str | None = None
         self._jwt_issued = 0.0
 
-    async def _get_client(self) -> httpx.AsyncClient:
+    async def _get_client(self) -> httpx2.AsyncClient:
         if self._client is None:
             # Building the client loads certificates: keep it off the event loop.
             self._client = await self._hass.async_add_executor_job(
                 partial(
-                    httpx.AsyncClient,
+                    httpx2.AsyncClient,
                     http2=True,
                     verify=get_default_context(),
-                    timeout=httpx.Timeout(10.0),
+                    timeout=httpx2.Timeout(10.0),
                 )
             )
         return self._client
@@ -143,7 +144,7 @@ class APNsClient:
                 headers=headers,
                 content=json.dumps(payload).encode(),
             )
-        except httpx.HTTPError as err:
+        except httpx2.HTTPError as err:
             raise APNsError(0, f"Connection failed: {err}") from err
 
         if resp.status_code == 200:

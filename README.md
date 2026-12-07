@@ -194,6 +194,72 @@ Which action to use:
 If you decline the call, miss it, or hang up before answering, the action fails with an
 error. Use `continue_on_error: true` and check `answer is defined`, as in the example.
 
+## Calling several phones
+
+Every phone gets its own `assist_satellite.<phone>` entity, so the built-in
+actions work on one phone. To call several phones, or all of them, use the
+integration's own actions. They take any target: phones, devices, areas,
+labels, or **no target at all, which means every paired phone**.
+
+| Action | Returns |
+| --- | --- |
+| `assist_call.announce` | `answered_by` (first) / `answered` list (everyone) |
+| `assist_call.ask_question` | `answered_by`, `id`, `sentence`, `slots` (first) / per-phone `responses` (everyone) |
+| `assist_call.start_conversation` | like `announce` |
+
+`mode` decides who gets the call:
+
+- **`first`** (default): all selected phones ring at once. The first person to
+  answer gets the call, and the other phones stop ringing, shown as "answered
+  elsewhere", like a household phone line.
+- **`everyone`**: each phone is called separately and in parallel. Use it when
+  everyone must hear the message, or when you want each person's answer.
+
+Nobody answering is not an error here. `answered_by` is `null`, so
+automations can branch on it:
+
+```yaml
+# Ask whoever picks up first, on any paired phone.
+- action: assist_call.ask_question
+  data:
+    question: "Nobody is home and the AC is on. Should I turn it off?"
+    answers:
+      - id: "yes"
+        sentences: ["yes [please]", "(turn | switch) it off"]
+      - id: "no"
+        sentences: ["no [thanks]", "leave it [on]"]
+  response_variable: answer
+- if: "{{ answer.id == 'yes' }}"
+  then:
+    - action: climate.turn_off
+      target: { entity_id: climate.living_room }
+    # Confirm to the person who answered, on the same call.
+    - action: assist_satellite.announce
+      target: { entity_id: "{{ answer.answered_by }}" }
+      data: { message: "Done, the AC is off." }
+```
+
+```yaml
+# Two specific phones, each asked separately.
+- action: assist_call.ask_question
+  target:
+    entity_id: [assist_satellite.alex_iphone, assist_satellite.sam_iphone]
+  data:
+    question: "Are you coming home for dinner?"
+    mode: everyone
+    answers:
+      - { id: "yes", sentences: ["yes", "yeah", "I am"] }
+      - { id: "no", sentences: ["no", "not today"] }
+  response_variable: dinner
+# dinner.responses["assist_satellite.alex_iphone"].id -> "yes" / "no" / null
+```
+
+How "stop ringing" works: when a phone rings, the app connects to Home
+Assistant straight away and waits. When someone else answers, Home Assistant
+tells the other phones to end their incoming call. If a phone couldn't
+connect while ringing (no network, for example), it rings until its own ring
+timeout runs out.
+
 ## How it works
 
 - **Ringing**: a VoIP push (`apns-push-type: voip`), sent by the relay, or by
@@ -234,14 +300,17 @@ against a simulated phone over the real WebSocket (APNs and the speech engines a
 
 ## Known limits / next steps
 
-- **Android**: the server side does not depend on the platform. An Android app needs FCM
-  high-priority data messages plus `ConnectionService` / a full-screen intent, and
-  an FCM sender added to the relay. `platform: android` is already accepted at registration.
+- **Android**: not built yet. The Home Assistant side works for any phone, and
+  `platform: android` is accepted at registration. Still needed: an Android app
+  using FCM high-priority data messages + `ConnectionService` / a full-screen
+  call notification, and an FCM sender in the relay (`/v1/register` with
+  `platform: android`). The call WebSocket and audio protocol stay the same.
 - **Relay hardening**: anyone who knows a phone's raw VoIP token could get a
   relay token for it. VoIP tokens are not public, but before launch consider
   requiring an [App Attest](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity)
   assertion on `/v1/register` so only your genuine app can register.
-- One call at a time per phone; a second call while one is active is rejected as busy.
+- One call at a time per phone. An automation that targets a phone already on an
+  Assist Call reuses that call, and a second call from elsewhere is rejected as busy.
 - Announcements from a media URL (not TTS) are fetched and played by the phone,
   which works for mp3/wav/m4a.
 - iOS requires that every VoIP push shows a call. Don't send other kinds of

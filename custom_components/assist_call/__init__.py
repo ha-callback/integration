@@ -11,6 +11,7 @@ from .apns import APNsClient
 from .const import CONF_BUNDLE_ID, CONF_KEY_ID, CONF_PRIVATE_KEY, CONF_TEAM_ID, DOMAIN
 from .data import AssistCallConfigEntry, AssistCallData, DeviceStore, PairingManager
 from .http import async_register_views
+from .services import async_register_services
 
 PLATFORMS = [
     Platform.ASSIST_SATELLITE,
@@ -25,6 +26,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the HTTP API."""
     async_register_views(hass)
+    async_register_services(hass)
     return True
 
 
@@ -74,6 +76,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: AssistCallConfigEntry) 
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         data.pairing.async_clear(notify=False)
+        await data.devices.async_flush()
         if data.apns is not None:
             await data.apns.async_close()
     return unloaded

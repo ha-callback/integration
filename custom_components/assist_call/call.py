@@ -1,7 +1,8 @@
 """A single phone call: the audio WebSocket between Home Assistant and the app.
 
-Wire protocol (one WebSocket per call, opened by the app after the user
-answers in CallKit):
+Wire protocol (one WebSocket per call). The app opens it as soon as the phone
+rings, so Home Assistant can stop the ringing when someone else answers; if
+that early connection fails, the app connects again when the user answers.
 
 Server -> app (JSON text frames)
     {"type": "audio_start", "id": n, "rate": 16000, "width": 2, "channels": 1}
@@ -13,9 +14,12 @@ Server -> app (JSON text frames)
     {"type": "stop_listening"}    stop streaming the microphone
     {"type": "transcript", "role": "assistant"|"user", "text": "..."}
     {"type": "hangup", "reason": "..."}
+    {"type": "cancel", "reason": "answered_elsewhere"|...}   stop ringing
 
 App -> server
-    {"type": "ready"}             CallKit audio session is active
+    {"type": "ringing"}           connected while still ringing
+    {"type": "decline", "reason": "declined"|"missed"}
+    {"type": "ready"}             answered and the CallKit audio session is active
     {"type": "played", "id": n}   playback of item n finished
     {"type": "hangup"}
     binary frames: microphone audio, 16 kHz 16-bit mono PCM (only while
@@ -29,6 +33,7 @@ from collections.abc import AsyncIterator, Callable
 import contextlib
 import json
 import logging
+import time
 from typing import Any
 
 from aiohttp import WSMsgType, web
@@ -61,11 +66,18 @@ class CallEndedError(CallError):
 class CallSession:
     """State of one call to one phone."""
 
-    def __init__(self, hass: HomeAssistant, call_id: str, device_id: str) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        call_id: str,
+        device_id: str,
+        answer_timeout: float = 60,
+    ) -> None:
         """Initialize."""
         self.hass = hass
         self.call_id = call_id
         self.device_id = device_id
+        self._answer_deadline = time.monotonic() + answer_timeout
         self.end_reason: str | None = None
         self._ws: web.WebSocketResponse | None = None
         self._ready = asyncio.Event()
@@ -99,8 +111,18 @@ class CallSession:
         """Call listener once when the call ends."""
         self._end_listeners.append(listener)
 
-    async def async_wait_answered(self, timeout: float) -> None:
-        """Wait until the app has answered and its audio is ready."""
+    @property
+    def ringing(self) -> bool:
+        """Return True while waiting for the user to answer."""
+        return not self._ready.is_set() and not self._ended.is_set()
+
+    async def async_wait_answered(self, timeout: float | None = None) -> None:
+        """Wait until the app has answered and its audio is ready.
+
+        Without a timeout, waits until the ring deadline set at creation.
+        """
+        if timeout is None:
+            timeout = max(0.0, self._answer_deadline - time.monotonic())
         ready = asyncio.ensure_future(self._ready.wait())
         ended = asyncio.ensure_future(self._ended.wait())
         try:
@@ -135,6 +157,17 @@ class CallSession:
         for listener in self._end_listeners:
             listener(self)
         self._end_listeners.clear()
+
+    async def async_cancel(self, reason: str) -> None:
+        """Stop a call that is still ringing (e.g. answered on another phone)."""
+        if self._ended.is_set():
+            return
+        with contextlib.suppress(Exception):
+            await self._send_json({"type": "cancel", "reason": reason})
+        self.async_end(reason)
+        if self._ws is not None and not self._ws.closed:
+            with contextlib.suppress(Exception):
+                await self._ws.close()
 
     async def async_hangup(self, reason: str = "done") -> None:
         """Hang up from the Home Assistant side."""
@@ -179,7 +212,8 @@ class CallSession:
         ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024 * 1024)
         await ws.prepare(request)
 
-        if self._ws is not None or self._ended.is_set():
+        busy = self._ws is not None and not self._ws.closed
+        if busy or self._ended.is_set():
             await ws.close(message=b"call not available")
             return ws
 
@@ -199,7 +233,12 @@ class CallSession:
                 elif msg.type in (WSMsgType.ERROR, WSMsgType.CLOSE):
                     break
         finally:
-            self.async_end(self.end_reason or "remote_hangup")
+            if self._ws is ws:
+                self._ws = None
+            if self._ready.is_set() or self.end_reason is not None:
+                self.async_end(self.end_reason or "remote_hangup")
+            # Otherwise the early (ringing) connection dropped: the app
+            # reconnects if the user answers, and the ring deadline still applies.
         return ws
 
     def _handle_message(self, raw: str) -> bool:
@@ -212,6 +251,12 @@ class CallSession:
         msg_type = msg.get("type")
         if msg_type == "ready":
             self._ready.set()
+        elif msg_type == "ringing":
+            _LOGGER.debug("Call %s is ringing", self.call_id)
+        elif msg_type == "decline":
+            reason = msg.get("reason")
+            self.end_reason = reason if reason in ("declined", "missed") else "declined"
+            return False
         elif msg_type == "played":
             fut = self._playback.pop(msg.get("id"), None)
             if fut is not None and not fut.done():

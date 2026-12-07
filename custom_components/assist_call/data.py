@@ -68,11 +68,16 @@ class DeviceStore:
             d["device_id"]: PhoneDevice(**d) for d in data.get("devices", [])
         }
 
+    def _data(self) -> dict[str, Any]:
+        return {"devices": [asdict(d) for d in self._devices.values()]}
+
     @callback
     def _schedule_save(self) -> None:
-        self._store.async_delay_save(
-            lambda: {"devices": [asdict(d) for d in self._devices.values()]}, 1
-        )
+        self._store.async_delay_save(self._data, 1)
+
+    async def async_flush(self) -> None:
+        """Write pending changes now (before a reload re-reads the file)."""
+        await self._store.async_save(self._data())
 
     def __iter__(self) -> Iterator[PhoneDevice]:
         """Iterate devices."""

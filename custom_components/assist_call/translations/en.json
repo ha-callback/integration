@@ -82,5 +82,77 @@
         }
       }
     }
+  },
+  "services": {
+    "announce": {
+      "name": "Call and announce",
+      "description": "Calls the selected phones (all phones if none are selected), speaks a message and hangs up. Returns who answered.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "What to say."
+        },
+        "mode": {
+          "name": "Who gets the call",
+          "description": "With several phones: \"first\" rings them all and the first to answer takes the call (the others stop ringing). \"everyone\" calls each phone separately."
+        },
+        "preannounce": {
+          "name": "Preannounce",
+          "description": "Play a short chime before speaking."
+        }
+      }
+    },
+    "ask_question": {
+      "name": "Call and ask a question",
+      "description": "Calls the selected phones (all phones if none are selected), asks a question and returns the answer and who gave it.",
+      "fields": {
+        "question": {
+          "name": "Question",
+          "description": "What to ask."
+        },
+        "answers": {
+          "name": "Answers",
+          "description": "Possible answers, each with an id and example sentences. The response has the matched id."
+        },
+        "mode": {
+          "name": "Who gets the call",
+          "description": "With several phones: \"first\" rings them all and the first to answer takes the call (the others stop ringing). \"everyone\" calls each phone separately."
+        },
+        "preannounce": {
+          "name": "Preannounce",
+          "description": "Play a short chime before speaking."
+        }
+      }
+    },
+    "start_conversation": {
+      "name": "Call and start a conversation",
+      "description": "Calls the selected phones (all phones if none are selected) and starts a conversation with the phone's AI conversation agent.",
+      "fields": {
+        "start_message": {
+          "name": "Message",
+          "description": "What to say first."
+        },
+        "extra_system_prompt": {
+          "name": "Extra system prompt",
+          "description": "Extra context for the AI agent."
+        },
+        "mode": {
+          "name": "Who gets the call",
+          "description": "With several phones: \"first\" rings them all and the first to answer takes the call (the others stop ringing). \"everyone\" calls each phone separately."
+        },
+        "preannounce": {
+          "name": "Preannounce",
+          "description": "Play a short chime before speaking."
+        }
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "first": "First to answer",
+        "everyone": "Everyone separately"
+      }
+    }
   }
 }

@@ -1,0 +1,89 @@
+announce:
+  target:
+    entity:
+      integration: assist_call
+      domain: assist_satellite
+    device:
+      integration: assist_call
+  fields:
+    message:
+      required: true
+      example: "The washing machine is done."
+      selector:
+        text:
+    mode:
+      default: first
+      selector:
+        select:
+          translation_key: mode
+          options:
+            - first
+            - everyone
+    preannounce:
+      default: true
+      selector:
+        boolean:
+
+ask_question:
+  target:
+    entity:
+      integration: assist_call
+      domain: assist_satellite
+    device:
+      integration: assist_call
+  fields:
+    question:
+      required: true
+      example: "Nobody is home and the AC is on. Should I turn it off?"
+      selector:
+        text:
+    answers:
+      example: |
+        - id: "yes"
+          sentences: ["yes [please]", "turn it off"]
+        - id: "no"
+          sentences: ["no", "leave it on"]
+      selector:
+        object:
+    mode:
+      default: first
+      selector:
+        select:
+          translation_key: mode
+          options:
+            - first
+            - everyone
+    preannounce:
+      default: true
+      selector:
+        boolean:
+
+start_conversation:
+  target:
+    entity:
+      integration: assist_call
+      domain: assist_satellite
+    device:
+      integration: assist_call
+  fields:
+    start_message:
+      required: true
+      example: "Someone is at the front door."
+      selector:
+        text:
+    extra_system_prompt:
+      selector:
+        text:
+          multiline: true
+    mode:
+      default: first
+      selector:
+        select:
+          translation_key: mode
+          options:
+            - first
+            - everyone
+    preannounce:
+      default: true
+      selector:
+        boolean:

@@ -1,15 +1,20 @@
+import CallKit
 import Foundation
 
-/// One answered call: the WebSocket to Home Assistant plus the audio engine.
+/// One call: the WebSocket to Home Assistant plus the audio engine.
 /// See custom_components/assist_call/call.py for the protocol.
 /// All methods except the capture callback run on the main queue.
+///
+/// The socket is opened as soon as the phone rings, so Home Assistant can
+/// stop the ringing when the call is answered on another phone. If that
+/// early connection fails or drops, answering connects again.
 final class CallSession: NSObject, URLSessionWebSocketDelegate {
     let uuid: UUID
     let callID: String
     let caller: String
 
-    /// The call is over from Home Assistant's side (or the socket broke).
-    var onRemoteEnd: ((_ failed: Bool) -> Void)?
+    /// Home Assistant ended the call (or it failed). Report it to CallKit.
+    var onRemoteEnd: ((CXCallEndedReason) -> Void)?
     var onTranscript: ((_ role: String, _ text: String) -> Void)?
 
     private(set) var answered = false
@@ -19,6 +24,7 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
     private var urlSession: URLSession?
     private var socket: URLSessionWebSocketTask?
     private var socketOpen = false
+    private var connecting = false
     private var audioActive = false
     private var readySent = false
     private var finished = false
@@ -46,13 +52,15 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
 
     // MARK: Lifecycle
 
-    /// The user tapped Answer: connect to Home Assistant.
-    func answer() {
-        answered = true
-        CallAudio.configureSession()
+    /// Open the socket (while ringing, or on answer if not connected yet).
+    func connect() {
+        guard !finished, socket == nil, !connecting else { return }
+        connecting = true
         Task { @MainActor in
+            defer { connecting = false }
             do {
                 let request = try await HAClient.callSocketRequest(callID: callID)
+                guard !finished else { return }
                 let session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
                 urlSession = session
                 let task = session.webSocketTask(with: request)
@@ -62,9 +70,23 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
                 receive()
             } catch {
                 print("Could not connect call: \(error)")
-                end(failed: true)
+                if answered { end(.failed) }
             }
         }
+    }
+
+    /// The user tapped Answer.
+    func answer() {
+        answered = true
+        CallAudio.configureSession()
+        if socket == nil { connect() } else { sendReadyIfPossible() }
+    }
+
+    /// The user declined, or the phone stopped ringing unanswered ("missed").
+    func decline(reason: String = "declined") {
+        guard !finished else { return }
+        send(["type": "decline", "reason": reason])
+        teardown()
     }
 
     /// CallKit activated the audio session.
@@ -75,7 +97,7 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
             sendReadyIfPossible()
         } catch {
             print("Audio failed to start: \(error)")
-            end(failed: true)
+            end(.failed)
         }
     }
 
@@ -91,24 +113,40 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
         teardown()
     }
 
-    private func end(failed: Bool) {
+    private func end(_ reason: CXCallEndedReason) {
         guard !finished else { return }
         teardown()
-        onRemoteEnd?(failed)
+        onRemoteEnd?(reason)
     }
 
     private func teardown() {
         finished = true
         listening = false
         audio.stop()
+        closeSocket()
+    }
+
+    private func closeSocket() {
         socket?.cancel(with: .normalClosure, reason: nil)
         urlSession?.finishTasksAndInvalidate()
         socket = nil
         urlSession = nil
+        socketOpen = false
+    }
+
+    /// The socket closed or failed.
+    private func socketLost() {
+        guard !finished else { return }
+        if answered {
+            end(readySent ? .remoteEnded : .failed)
+        } else {
+            // Only the early connection was lost; answering reconnects.
+            closeSocket()
+        }
     }
 
     private func sendReadyIfPossible() {
-        guard socketOpen, audioActive, !readySent else { return }
+        guard answered, socketOpen, audioActive, !readySent else { return }
         readySent = true
         send(["type": "ready"])
     }
@@ -117,26 +155,29 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                     didOpenWithProtocol protocol: String?) {
+        guard webSocketTask === socket else { return }
         socketOpen = true
+        if !answered { send(["type": "ringing"]) }
         sendReadyIfPossible()
     }
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                     didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
-        end(failed: false)
+        guard webSocketTask === socket else { return }
+        socketLost()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error {
-            print("Call socket error: \(error)")
-            end(failed: !readySent)
-        }
+        guard task === socket, let error else { return }
+        print("Call socket error: \(error)")
+        socketLost()
     }
 
     private func receive() {
-        socket?.receive { [weak self] result in
+        let task = socket
+        task?.receive { [weak self] result in
             DispatchQueue.main.async {
-                guard let self, !self.finished else { return }
+                guard let self, !self.finished, task === self.socket else { return }
                 switch result {
                 case .success(.string(let text)):
                     self.handle(text)
@@ -147,7 +188,7 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
                 case .success:
                     self.receive()
                 case .failure:
-                    self.end(failed: false)
+                    self.socketLost()
                 }
             }
         }
@@ -192,7 +233,10 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
             onTranscript?(msg["role"] as? String ?? "", msg["text"] as? String ?? "")
         case "hangup":
             listening = false
-            end(failed: false)
+            end(answered ? .remoteEnded : .unanswered)
+        case "cancel":
+            // Answered on another phone, or Home Assistant gave up.
+            end(msg["reason"] as? String == "answered_elsewhere" ? .answeredElsewhere : .unanswered)
         default:
             break
         }

@@ -161,9 +161,12 @@ class AssistCallSatellite(AssistCallEntity, AssistSatelliteEntity):
     def _option(self, key: str, default: Any) -> Any:
         return self._entry.options.get(key, default)
 
-    async def _async_get_call(self) -> CallSession:
-        """Return the active call, ringing the phone if there is none."""
-        if self._call is not None and self._call.active:
+    async def async_start_ring(self) -> CallSession:
+        """Return the current call (connected or ringing), or start ringing.
+
+        Does not wait for an answer, so several phones can ring at once.
+        """
+        if self._call is not None and not self._call.ended:
             self._call.cancel_scheduled_hangup()
             return self._call
 
@@ -171,7 +174,12 @@ class AssistCallSatellite(AssistCallEntity, AssistSatelliteEntity):
         device = data.devices.get(self._device.device_id) or self._device
 
         ring_timeout = int(self._option(CONF_RING_TIMEOUT, DEFAULT_RING_TIMEOUT))
-        call = CallSession(self.hass, uuid.uuid4().hex, device.device_id)
+        call = CallSession(
+            self.hass,
+            uuid.uuid4().hex,
+            device.device_id,
+            answer_timeout=ring_timeout + CONNECT_GRACE,
+        )
         call.add_end_listener(self._on_call_ended)
         data.calls[call.call_id] = call
         self._call = call
@@ -193,8 +201,14 @@ class AssistCallSatellite(AssistCallEntity, AssistSatelliteEntity):
             raise
 
         self.async_write_ha_state()
-        await call.async_wait_answered(ring_timeout + CONNECT_GRACE)
-        self.async_write_ha_state()
+        return call
+
+    async def _async_get_call(self) -> CallSession:
+        """Return the connected call, ringing the phone if needed."""
+        call = await self.async_start_ring()
+        if not call.active:
+            await call.async_wait_answered()
+            self.async_write_ha_state()
         return call
 
     @callback

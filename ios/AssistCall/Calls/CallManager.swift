@@ -66,8 +66,8 @@ final class CallManager: NSObject, ObservableObject, CXProviderDelegate {
                 return
             }
             let session = CallSession(uuid: uuid, callID: callID, caller: caller)
-            session.onRemoteEnd = { [weak self] failed in
-                self?.provider.reportCall(with: uuid, endedAt: Date(), reason: failed ? .failed : .remoteEnded)
+            session.onRemoteEnd = { [weak self] reason in
+                self?.provider.reportCall(with: uuid, endedAt: Date(), reason: reason)
                 self?.cleanUp(uuid)
             }
             session.onTranscript = { [weak self] role, text in
@@ -77,12 +77,16 @@ final class CallManager: NSObject, ObservableObject, CXProviderDelegate {
             self.ringTimers[uuid] = Timer.scheduledTimer(withTimeInterval: ringTimeout, repeats: false) { [weak self] _ in
                 self?.missed(uuid)
             }
+            // Connect while ringing so Home Assistant can stop the ringing
+            // if another phone answers first.
+            session.connect()
         }
     }
 
     private func missed(_ uuid: UUID) {
         guard let session = sessions[uuid], !session.answered else { return }
         provider.reportCall(with: uuid, endedAt: Date(), reason: .unanswered)
+        session.decline(reason: "missed")
         Task { await HAClient.decline(callID: session.callID, reason: "missed") }
         cleanUp(uuid)
     }
@@ -121,6 +125,8 @@ final class CallManager: NSObject, ObservableObject, CXProviderDelegate {
             if session.answered {
                 session.hangUp()
             } else {
+                // Over the socket if connected, and over HTTP in case it isn't.
+                session.decline()
                 Task { await HAClient.decline(callID: session.callID, reason: "declined") }
             }
         }

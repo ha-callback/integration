@@ -54,7 +54,8 @@ def async_register_views(hass: HomeAssistant) -> None:
         hass.http.register_view(view())
 
 
-def _get_entry(hass: HomeAssistant) -> AssistCallConfigEntry | None:
+def get_loaded_entry(hass: HomeAssistant) -> AssistCallConfigEntry | None:
+    """Return the loaded config entry, if any."""
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
             return entry
@@ -84,7 +85,7 @@ class PairView(HomeAssistantView):
     async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
         """Redeem a pairing code."""
         hass = request.app[KEY_HASS]
-        if (entry := _get_entry(hass)) is None:
+        if (entry := get_loaded_entry(hass)) is None:
             return _not_ready()
 
         client_id = data["client_id"]
@@ -131,7 +132,7 @@ class DevicesView(HomeAssistantView):
     async def get(self, request: web.Request) -> web.Response:
         """List the caller's phones. Also lets the app check the integration."""
         hass = request.app[KEY_HASS]
-        if (entry := _get_entry(hass)) is None:
+        if (entry := get_loaded_entry(hass)) is None:
             return _not_ready()
         user: User = request[KEY_HASS_USER]
         return self.json(
@@ -164,7 +165,7 @@ class DevicesView(HomeAssistantView):
     async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
         """Register a phone or update its push token."""
         hass = request.app[KEY_HASS]
-        if (entry := _get_entry(hass)) is None:
+        if (entry := get_loaded_entry(hass)) is None:
             return _not_ready()
         user: User = request[KEY_HASS_USER]
         store = entry.runtime_data.devices
@@ -207,7 +208,7 @@ class DeviceView(HomeAssistantView):
     async def delete(self, request: web.Request, device_id: str) -> web.Response:
         """Remove the phone and its entities."""
         hass = request.app[KEY_HASS]
-        if (entry := _get_entry(hass)) is None:
+        if (entry := get_loaded_entry(hass)) is None:
             return _not_ready()
         device = entry.runtime_data.devices.get(device_id)
         if device is None:
@@ -234,7 +235,7 @@ class DeclineCallView(HomeAssistantView):
     async def post(self, request: web.Request, call_id: str) -> web.Response:
         """End a ringing call."""
         hass = request.app[KEY_HASS]
-        if (entry := _get_entry(hass)) is None:
+        if (entry := get_loaded_entry(hass)) is None:
             return _not_ready()
         call = entry.runtime_data.calls.get(call_id)
         if call is None:
@@ -258,7 +259,7 @@ class CallWebSocketView(HomeAssistantView):
     ) -> web.StreamResponse:
         """Upgrade to WebSocket."""
         hass = request.app[KEY_HASS]
-        if (entry := _get_entry(hass)) is None:
+        if (entry := get_loaded_entry(hass)) is None:
             return _not_ready()
         call = entry.runtime_data.calls.get(call_id)
         if call is None or call.ended:

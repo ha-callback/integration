@@ -19,6 +19,9 @@ import voluptuous as vol
 from homeassistant.components import conversation
 from homeassistant.components.assist_pipeline import async_get_pipeline
 from homeassistant.components.assist_satellite import AssistSatelliteAnswer
+from homeassistant.components.homeassistant.exposed_entities import (
+    async_should_expose,
+)
 from homeassistant.const import (
     ATTR_AREA_ID,
     ATTR_DEVICE_ID,
@@ -85,9 +88,64 @@ START_CONVERSATION_SCHEMA = vol.Schema(
     {
         **_BASE,
         vol.Required("start_message"): cv.string,
+        vol.Optional("entities"): cv.entity_ids,
         vol.Optional("extra_system_prompt"): cv.string,
     }
 )
+
+# Attributes worth telling the agent about, when an entity has them.
+CONTEXT_ATTRIBUTES = (
+    "hvac_mode",
+    "hvac_action",
+    "current_temperature",
+    "temperature",
+    "target_temp_low",
+    "target_temp_high",
+    "brightness",
+    "current_position",
+    "unit_of_measurement",
+)
+
+CALL_INSTRUCTIONS = (
+    "The user is answering by voice on a phone call. Act on their answer with "
+    "your tools (for example, turn a device off), then confirm in one short "
+    "sentence. If the answer is unclear, ask once more. Keep every reply short "
+    "and natural for a phone call."
+)
+
+
+def build_call_prompt(
+    hass: HomeAssistant,
+    start_message: str,
+    entity_ids: list[str],
+    extra: str | None,
+) -> str:
+    """Instructions for the conversation agent on this call."""
+    parts = [
+        f'You phoned the user through Home Assistant and said: "{start_message}"',
+        CALL_INSTRUCTIONS,
+    ]
+    lines = []
+    for entity_id in entity_ids:
+        if (state := hass.states.get(entity_id)) is None:
+            lines.append(f"- {entity_id}: not found")
+            continue
+        details = ", ".join(
+            f"{key} {state.attributes[key]}"
+            for key in CONTEXT_ATTRIBUTES
+            if key in state.attributes
+        )
+        lines.append(
+            f"- {state.name} ({entity_id}): {state.state}"
+            + (f"; {details}" if details else "")
+        )
+    if lines:
+        parts.append(
+            "Entities this call is about, with their current state:\n" + "\n".join(lines)
+        )
+    if extra:
+        parts.append(extra)
+    return "\n\n".join(parts)
 
 
 @callback
@@ -110,9 +168,23 @@ def async_register_services(hass: HomeAssistant) -> None:
                     "start conversations. Pick an AI agent in its Assistant select, "
                     "or use ask_question"
                 )
+        entity_ids = call.data.get("entities", [])
+        if unexposed := [
+            e for e in entity_ids if not async_should_expose(hass, "conversation", e)
+        ]:
+            _LOGGER.warning(
+                "%s not exposed to Assist, so the conversation agent can't control "
+                "them. Expose them under Settings > Voice assistants > Expose",
+                ", ".join(unexposed),
+            )
         kwargs = {
             "start_message": call.data["start_message"],
-            "extra_system_prompt": call.data.get("extra_system_prompt"),
+            "extra_system_prompt": build_call_prompt(
+                hass,
+                call.data["start_message"],
+                entity_ids,
+                call.data.get("extra_system_prompt"),
+            ),
             "preannounce": call.data["preannounce"],
         }
         return await _async_run(

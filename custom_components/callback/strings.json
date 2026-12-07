@@ -204,11 +204,15 @@
     },
     "start_conversation": {
       "name": "Call and start a conversation",
-      "description": "Calls the selected phones (all phones if none are selected) and starts a conversation with the phone's AI conversation agent.",
+      "description": "Calls the selected phones (all phones if none are selected), says the message, and lets the phone's AI conversation agent handle your answer, for example turning a device off.",
       "fields": {
         "start_message": {
           "name": "Message",
           "description": "What to say first."
+        },
+        "entities": {
+          "name": "Entities",
+          "description": "What the call is about. Their names and current state are given to the AI agent so it can act on your answer (they must be exposed to Assist for it to control them)."
         },
         "extra_system_prompt": {
           "name": "Extra system prompt",

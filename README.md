@@ -184,6 +184,28 @@ tells the other phones to end their incoming call. If a phone couldn't
 connect while ringing (no network, for example), it rings until its own ring
 timeout runs out.
 
+## Let the AI handle the answer
+
+With an AI conversation agent (OpenAI, Anthropic, Google, Ollama, ...) set as
+the phone's assistant, `callback.start_conversation` asks the question and the
+agent acts on whatever you answer, e.g. "yes", "turn it off", or "leave it on
+but set it to 26". List the entities the call is about in `entities`: their names,
+current state and temperatures are given to the agent along with the question.
+
+```yaml
+- action: callback.start_conversation
+  data:
+    start_message: "Nobody is home and the living room AC is still on. Should I turn it off?"
+    entities:
+      - climate.living_room
+```
+
+The agent can only control entities exposed to Assist (Settings → Voice
+assistants → Expose); Callback logs a warning for listed entities that aren't.
+Add `extra_system_prompt` for more instructions. The conversation continues
+while the agent asks follow-up questions, then the call ends. Full example:
+[`examples/ac_left_on_llm.yaml`](examples/ac_left_on_llm.yaml).
+
 ## How it works
 
 - **Ringing**: the integration asks the phone's push relay to ring it. The relay

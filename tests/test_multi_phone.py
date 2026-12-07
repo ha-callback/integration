@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
+from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
@@ -258,3 +259,83 @@ async def test_target_that_is_not_a_phone(hass: HomeAssistant, phones) -> None:
             blocking=True,
             return_response=True,
         )
+
+
+async def test_llm_conversation_with_entity_hints(hass: HomeAssistant, phones) -> None:
+    """The question and the hinted entities reach the AI agent's prompt."""
+    from types import SimpleNamespace
+
+    client, access = phones
+    hass.states.async_set(
+        "climate.living_room",
+        "cool",
+        {"friendly_name": "Living room AC", "temperature": 22, "current_temperature": 26},
+    )
+    prompts: list = []
+    tasks = []
+
+    async def fake_push(self, token, payload, *, sandbox):
+        if token == "00" * 16:  # Phone A answers
+            tasks.append(
+                hass.async_create_task(
+                    _phone(client, access, payload["call_id"], [], answer=True)
+                )
+            )
+
+    async def agent_pipeline(hass, *, event_callback, stt_stream, **kwargs):
+        prompts.append(kwargs.get("conversation_extra_system_prompt"))
+        event_callback(PipelineEvent(PipelineEventType.RUN_START, {}))
+        async for _chunk in stt_stream:
+            break
+        event_callback(
+            PipelineEvent(PipelineEventType.STT_END, {"stt_output": {"text": "yes"}})
+        )
+        event_callback(
+            PipelineEvent(
+                PipelineEventType.INTENT_END,
+                {
+                    "intent_output": {
+                        "continue_conversation": False,
+                        "response": {"speech": {"plain": {"speech": "Done, it's off."}}},
+                    }
+                },
+            )
+        )
+        event_callback(PipelineEvent(PipelineEventType.RUN_END, {}))
+
+    with (
+        patch("custom_components.callback.apns.APNsClient.async_send_voip", fake_push),
+        patch.object(CallbackSatellite, "_resolve_announcement_media_id", fake_resolve),
+        patch(
+            "homeassistant.components.assist_satellite.entity.async_get_pipeline",
+            return_value=SimpleNamespace(conversation_engine="conversation.llm"),
+        ),
+        patch(
+            "custom_components.callback.services.async_get_pipeline",
+            return_value=SimpleNamespace(conversation_engine="conversation.llm"),
+        ),
+        patch(
+            "homeassistant.components.assist_satellite.entity.async_pipeline_from_audio_stream",
+            agent_pipeline,
+        ),
+        patch("homeassistant.components.tts.async_get_stream", return_value=FakeStream()),
+    ):
+        result = await hass.services.async_call(
+            DOMAIN,
+            "start_conversation",
+            {
+                "entity_id": "assist_satellite.phone_a",
+                "start_message": "Nobody is home and the living room AC is still on. Should I turn it off?",
+                "entities": ["climate.living_room"],
+                "preannounce": False,
+            },
+            blocking=True,
+            return_response=True,
+        )
+        await asyncio.wait_for(asyncio.gather(*tasks), 10)
+
+    assert result == {"answered_by": "assist_satellite.phone_a"}
+    prompt = prompts[0]
+    assert 'said: "Nobody is home and the living room AC is still on. Should I turn it off?"' in prompt
+    assert "- Living room AC (climate.living_room): cool; current_temperature 26, temperature 22" in prompt
+    assert "Act on their answer with your tools" in prompt

@@ -1,0 +1,37 @@
+# Nobody is home and the AC is on: call, ask, and let the AI agent act on the
+# answer ("yes", "turn it off", "leave it on but set it to 26", ...).
+#
+# Needs: an AI conversation agent (OpenAI, Anthropic, Google, Ollama, ...)
+# with "Control Home Assistant" enabled, in the assistant (pipeline) the phone
+# uses (its "Assistant" setting on the device page), and climate.living_room
+# exposed to Assist (Settings > Voice assistants > Expose).
+alias: Ask the AI to handle the AC when everyone leaves
+triggers:
+  - trigger: numeric_state
+    entity_id: zone.home
+    below: 1
+    for: { minutes: 2 }
+conditions:
+  - condition: not
+    conditions:
+      - condition: state
+        entity_id: climate.living_room
+        state: "off"
+actions:
+  - action: callback.start_conversation
+    # No target: ring every phone; the first to answer gets the call.
+    data:
+      start_message: >-
+        Nobody is home and the living room AC is still on.
+        Should I turn it off?
+      # Name, state and temperatures go into the agent's instructions.
+      entities:
+        - climate.living_room
+      preannounce: false
+    response_variable: call
+  - if: "{{ call.answered_by is none }}"
+    then:
+      - action: notify.notify
+        data:
+          message: The living room AC is still on and nobody answered the call.
+mode: single

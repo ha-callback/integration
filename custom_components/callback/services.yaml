@@ -62,9 +62,14 @@ start_conversation:
   fields:
     start_message:
       required: true
-      example: "Someone is at the front door."
+      example: "Nobody is home and the living room AC is still on. Should I turn it off?"
       selector:
         text:
+    entities:
+      example: climate.living_room
+      selector:
+        entity:
+          multiple: true
     extra_system_prompt:
       selector:
         text:

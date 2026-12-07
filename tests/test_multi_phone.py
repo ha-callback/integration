@@ -63,6 +63,8 @@ async def _phone(client, access, call_id, log, *, answer, delay=0.0):
         if msg.type.name != "TEXT":
             break
         data = json.loads(msg.data)
+        if data["type"] in ("stream_mic", "log"):
+            continue
         log.append(data["type"])
         if data["type"] in ("audio_end", "tone"):
             await ws.send_json({"type": "played", "id": data["id"]})

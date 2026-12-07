@@ -12,11 +12,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from dataclasses import dataclass
-import io
 import logging
 from typing import Any
 import uuid
-import wave
 
 from homeassistant.components import tts
 from homeassistant.components.assist_pipeline import (
@@ -38,17 +36,22 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .apns import APNsError
+from .audio import async_open_tts_stream, async_read_tts
 from .call import CallEndedError, CallError, CallSession
 from .const import (
     AUDIO_CHANNELS,
     AUDIO_RATE,
     AUDIO_WIDTH,
+    CONF_BARGE_IN,
     CONF_CALLER_NAME,
     CONF_LINGER,
+    CONF_LISTEN_TONE,
     CONF_RING_TIMEOUT,
     CONNECT_GRACE,
+    DEFAULT_BARGE_IN,
     DEFAULT_CALLER_NAME,
     DEFAULT_LINGER,
+    DEFAULT_LISTEN_TONE,
     DEFAULT_RING_TIMEOUT,
     DOMAIN,
     SIGNAL_DEVICE_ADDED,
@@ -83,24 +86,8 @@ class PreparedAudio:
 
 async def async_decode_tts(stream: tts.ResultStream) -> tuple[bytes, int, int, int]:
     """Run TTS and return (pcm, rate, width, channels). Raises HomeAssistantError."""
-    data = b"".join([chunk async for chunk in stream.async_stream_result()])
-    if not data:
-        raise HomeAssistantError("the TTS engine returned no audio")
-    if stream.extension != "wav":
-        raise HomeAssistantError(f"TTS returned {stream.extension} audio, expected wav")
-    try:
-        with io.BytesIO(data) as wav_io, wave.open(wav_io, "rb") as wav_file:
-            rate = wav_file.getframerate()
-            width = wav_file.getsampwidth()
-            channels = wav_file.getnchannels()
-            pcm = wav_file.readframes(wav_file.getnframes())
-    except (wave.Error, EOFError) as err:
-        raise HomeAssistantError(f"TTS returned invalid WAV audio: {err}") from err
-    if width != 2:
-        raise HomeAssistantError(f"TTS audio must be 16-bit, got {width * 8}-bit")
-    if not pcm:
-        raise HomeAssistantError("the TTS engine returned no audio")
-    return pcm, rate, width, channels
+    fmt, pcm = await async_read_tts(stream)
+    return pcm, fmt.rate, fmt.width, fmt.channels
 
 
 async def async_setup_entry(
@@ -138,6 +125,9 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         self._call: CallSession | None = None
         self._conversation_task: asyncio.Task | None = None
         self._tts_tasks: set[asyncio.Task] = set()
+        # The current pipeline run's reply audio, and whether we've started it.
+        self._run_tts_token: str | None = None
+        self._reply_started = False
         self._continue_conversation = False
         self._pipeline_error = False
         self._heard_speech = False
@@ -227,6 +217,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             uuid.uuid4().hex,
             device.device_id,
             answer_timeout=ring_timeout + CONNECT_GRACE,
+            barge_in=bool(self._option(CONF_BARGE_IN, DEFAULT_BARGE_IN)),
         )
         call.add_end_listener(self._on_call_ended)
         data.calls[call.call_id] = call
@@ -317,6 +308,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         # Synthesize first: a TTS failure must not become a silent call.
         prepared = await self._async_prepare(announcement)
         call = await self._async_get_call()
+        call.expect_reply = False
         try:
             await self._async_play_prepared(call, prepared)
         finally:
@@ -334,6 +326,8 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         # Synthesize first: a TTS failure must not become a silent call.
         prepared = await self._async_prepare(start_announcement)
         call = await self._async_get_call()
+        # The caller may answer while the question is still playing.
+        call.expect_reply = True
         try:
             await self._async_play_prepared(call, prepared)
         except Exception:
@@ -399,8 +393,18 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
     async def _async_play_tts(
         self, call: CallSession, stream: tts.ResultStream
     ) -> None:
-        pcm, rate, width, channels = await async_decode_tts(stream)
-        await call.async_play_pcm(pcm, rate, width, channels)
+        """Play TTS while it's being made (the phone starts on the first piece)."""
+        fmt, pcm = await async_open_tts_stream(stream)
+        await call.async_play_stream(fmt, pcm)
+
+    def _listen_tone(self, call: CallSession) -> bool:
+        """Whether the phone beeps for this turn (Listen tone option)."""
+        policy = self._option(CONF_LISTEN_TONE, DEFAULT_LISTEN_TONE)
+        if policy == "always":
+            return True
+        if policy == "never":
+            return False
+        return call.listen_count == 0
 
     async def async_start_app_call(self) -> CallSession:
         """The phone called Home Assistant: an open conversation with the assistant.
@@ -418,6 +422,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             uuid.uuid4().hex,
             self._device.device_id,
             answer_timeout=APP_CALL_CONNECT_TIMEOUT,
+            barge_in=bool(self._option(CONF_BARGE_IN, DEFAULT_BARGE_IN)),
         )
         call.add_end_listener(self._on_call_ended)
         data.calls[call.call_id] = call
@@ -453,7 +458,8 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
                 self._heard_speech = False
                 # Run the assistant as the user the phone signed in as.
                 context = Context(user_id=device.user_id) if device else None
-                call.start_listening()
+                call.expect_reply = True
+                call.start_listening(tone=self._listen_tone(call))
                 try:
                     await self.async_accept_pipeline_from_satellite(
                         call.audio_stream(), context=context
@@ -464,6 +470,10 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
                     await asyncio.gather(*self._tts_tasks, return_exceptions=True)
                 if single_turn:
                     break
+                if call.barged_in:
+                    # They interrupted the reply and are talking: their turn.
+                    silent_turns = 0
+                    continue
                 if open_ended:
                     silent_turns = 0 if self._heard_speech else silent_turns + 1
                     if silent_turns >= MAX_SILENT_TURNS:
@@ -481,6 +491,7 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         finally:
             if self._conversation_task is asyncio.current_task():
                 self._conversation_task = None
+            call.expect_reply = False
             if call.active:
                 if open_ended:
                     await call.async_hangup("done")
@@ -509,23 +520,35 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             ).get("speech", "")
             if call is not None:
                 call.send_transcript("assistant", speech)
+        elif event.type is PipelineEventType.RUN_START:
+            # The reply's audio stream exists from the start; an AI agent's
+            # reply can be spoken while it's still being written.
+            self._run_tts_token = (data.get("tts_output") or {}).get("token")
+            self._reply_started = False
+        elif event.type is PipelineEventType.INTENT_PROGRESS:
+            if data.get("tts_start_streaming") and self._run_tts_token:
+                self._start_reply(call, self._run_tts_token)
         elif event.type is PipelineEventType.TTS_END:
-            tts_output = data.get("tts_output") or {}
-            if (
-                call is not None
-                and (token := tts_output.get("token"))
-                and (stream := tts.async_get_stream(self.hass, token))
-            ):
-                task = self.hass.async_create_task(
-                    self._async_send_reply(call, stream), eager_start=False
-                )
-                self._tts_tasks.add(task)
-                task.add_done_callback(self._tts_tasks.discard)
-            else:
+            token = (data.get("tts_output") or {}).get("token") or self._run_tts_token
+            if not self._reply_started and not (token and self._start_reply(call, token)):
                 self.tts_response_finished()
         elif event.type is PipelineEventType.ERROR:
             self._pipeline_error = True
             _LOGGER.debug("Pipeline error on %s: %s", self.entity_id, data)
+
+    def _start_reply(self, call: CallSession | None, token: str) -> bool:
+        """Start streaming the reply to the phone (once per pipeline run)."""
+        if self._reply_started or call is None:
+            return self._reply_started
+        if (stream := tts.async_get_stream(self.hass, token)) is None:
+            return False
+        self._reply_started = True
+        task = self.hass.async_create_task(
+            self._async_send_reply(call, stream), eager_start=False
+        )
+        self._tts_tasks.add(task)
+        task.add_done_callback(self._tts_tasks.discard)
+        return True
 
     async def _async_send_reply(
         self, call: CallSession, stream: tts.ResultStream

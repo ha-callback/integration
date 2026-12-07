@@ -8,9 +8,9 @@ in step.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
-import contextlib
 from collections import deque
+from collections.abc import AsyncIterable, AsyncIterator, Callable
+import contextlib
 import json
 import logging
 import time
@@ -22,6 +22,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 
+from .audio import PcmFormat, SpeechDetector
 from .const import AUDIO_CHUNK_BYTES
 
 _LOGGER = logging.getLogger(__name__)
@@ -34,6 +35,11 @@ PLAYBACK_GRACE = 8
 MEDIA_PLAYBACK_TIMEOUT = 300
 MAX_QUEUED_CHUNKS = 500  # ~ 50 s of audio
 PHONE_LOG_LINES = 60
+# Microphone audio kept while not listening, to start a turn after barge-in
+# with the words that triggered it (16 kHz 16-bit mono: 32000 bytes/s).
+PREROLL_BYTES = 32000 * 6 // 10
+# Ignore barge-in right after playback starts (echo settling, our own tone).
+BARGE_IN_HOLDOFF = 0.4
 
 
 class CallError(HomeAssistantError):
@@ -53,8 +59,13 @@ class CallSession:
         call_id: str,
         device_id: str,
         answer_timeout: float = 60,
+        barge_in: bool = False,
     ) -> None:
-        """Initialize."""
+        """Initialize.
+
+        barge_in: let the caller interrupt Home Assistant while it speaks
+        (needs an app that streams its microphone on "stream_mic").
+        """
         self.hass = hass
         self.call_id = call_id
         self.device_id = device_id
@@ -84,6 +95,19 @@ class CallSession:
         }
         # Recent lines the app logged about the call (newest last).
         self.phone_log: deque[str] = deque(maxlen=PHONE_LOG_LINES)
+        self.stats["barge_ins"] = 0
+
+        # Barge-in: while something plays and a reply is expected, microphone
+        # audio goes through a speech detector instead of being dropped.
+        self.barge_in = barge_in
+        self.expect_reply = False  # set while a conversation can follow
+        self._detector: SpeechDetector | None = SpeechDetector() if barge_in else None
+        self._playing: dict[int, float] = {}  # play id -> start time
+        self._preroll: deque[bytes] = deque()
+        self._preroll_bytes = 0
+        self._barged_in = False
+        self._interrupted_up_to = 0  # playbacks up to this id were cut off
+        self.listen_count = 0
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -216,12 +240,7 @@ class CallSession:
         try:
             async for msg in ws:
                 if msg.type is WSMsgType.BINARY:
-                    self.stats["mic_bytes_received"] += len(msg.data)
-                    if self._listening:
-                        try:
-                            self._audio_queue.put_nowait(msg.data)
-                        except asyncio.QueueFull:
-                            _LOGGER.debug("Dropping audio, STT is not keeping up")
+                    self._on_mic_audio(msg.data)
                 elif msg.type is WSMsgType.TEXT:
                     if not self._handle_message(msg.data):
                         break
@@ -246,6 +265,9 @@ class CallSession:
         msg_type = msg.get("type")
         if msg_type == "ready":
             self.stats["phone_ready"] = True
+            if self.barge_in:
+                # Keep the microphone streaming so we can hear interruptions.
+                self.send_json_background({"type": "stream_mic", "enabled": True})
             self._ready.set()
         elif msg_type == "log":
             line = str(msg.get("message", ""))[:300]
@@ -295,6 +317,7 @@ class CallSession:
         self._seq += 1
         fut: asyncio.Future[None] = self.hass.loop.create_future()
         self._playback[self._seq] = fut
+        self._playing[self._seq] = time.monotonic()
         return self._seq, fut
 
     async def _await_playback(
@@ -308,33 +331,66 @@ class CallSession:
             _LOGGER.warning("Phone did not confirm playback in %.0fs", timeout)
         finally:
             self._playback.pop(play_id, None)
+            self._playing.pop(play_id, None)
+
+    async def async_play_stream(
+        self, fmt: PcmFormat, pcm: AsyncIterable[bytes]
+    ) -> bool:
+        """Send PCM to the phone as it arrives; wait until it has been played.
+
+        The phone starts playing the first piece straight away. Returns False
+        if the caller interrupted (barge-in) before it finished.
+        """
+        play_id, fut = self._new_playback()
+        sent = 0
+        first_sent: float | None = None
+        try:
+            await self._send_json(
+                {
+                    "type": "audio_start",
+                    "id": play_id,
+                    "rate": fmt.rate,
+                    "width": fmt.width,
+                    "channels": fmt.channels,
+                }
+            )
+            async for piece in pcm:
+                for start in range(0, len(piece), AUDIO_CHUNK_BYTES):
+                    if fut.done():  # interrupted
+                        return False
+                    await self._send_bytes(piece[start : start + AUDIO_CHUNK_BYTES])
+                    if first_sent is None:
+                        first_sent = time.monotonic()
+                sent += len(piece)
+            if fut.done():
+                return False
+            await self._send_json({"type": "audio_end", "id": play_id})
+        except BaseException:
+            self._playback.pop(play_id, None)
+            self._playing.pop(play_id, None)
+            raise
+        finally:
+            # Stop reading the TTS stream if we returned early.
+            if (aclose := getattr(pcm, "aclose", None)) is not None:
+                with contextlib.suppress(Exception):
+                    await aclose()
+        self.stats["clips_sent"] += 1
+        self.stats["audio_bytes_sent"] += sent
+        # Playback started with the first piece; allow for what's left of it.
+        elapsed = time.monotonic() - (first_sent or time.monotonic())
+        remaining = max(0.0, fmt.seconds(sent) - elapsed)
+        await self._await_playback(play_id, fut, remaining + PLAYBACK_GRACE)
+        return not self._interrupted(play_id)
 
     async def async_play_pcm(
         self, pcm: bytes, rate: int, width: int, channels: int
-    ) -> None:
+    ) -> bool:
         """Send raw PCM to the phone and wait until it has been played."""
-        play_id, fut = self._new_playback()
-        async with self._send_lock:
-            if self._ws is None or self._ws.closed:
-                raise CallEndedError("Call is not connected")
-            await self._ws.send_str(
-                json.dumps(
-                    {
-                        "type": "audio_start",
-                        "id": play_id,
-                        "rate": rate,
-                        "width": width,
-                        "channels": channels,
-                    }
-                )
-            )
-            for start in range(0, len(pcm), AUDIO_CHUNK_BYTES):
-                await self._ws.send_bytes(pcm[start : start + AUDIO_CHUNK_BYTES])
-            await self._ws.send_str(json.dumps({"type": "audio_end", "id": play_id}))
-        self.stats["clips_sent"] += 1
-        self.stats["audio_bytes_sent"] += len(pcm)
-        duration = len(pcm) / (rate * width * channels)
-        await self._await_playback(play_id, fut, duration + PLAYBACK_GRACE)
+
+        async def pieces() -> AsyncIterator[bytes]:
+            yield pcm
+
+        return await self.async_play_stream(PcmFormat(rate, width, channels), pieces())
 
     async def async_play_url(self, url: str) -> None:
         """Ask the phone to fetch and play media, and wait until it is done."""
@@ -347,6 +403,70 @@ class CallSession:
         play_id, fut = self._new_playback()
         await self._send_json({"type": "tone", "id": play_id, "name": name})
         await self._await_playback(play_id, fut, 10)
+
+    async def _send_bytes(self, data: bytes) -> None:
+        if self._ws is None or self._ws.closed:
+            raise CallEndedError("Call is not connected")
+        async with self._send_lock:
+            await self._ws.send_bytes(data)
+
+    def _interrupted(self, play_id: int) -> bool:
+        return play_id <= self._interrupted_up_to
+
+    # ------------------------------------------------------------------
+    # Barge-in
+    # ------------------------------------------------------------------
+
+    @property
+    def barged_in(self) -> bool:
+        """True from an interruption until the next turn starts listening."""
+        return self._barged_in
+
+    def _on_mic_audio(self, data: bytes) -> None:
+        self.stats["mic_bytes_received"] += len(data)
+        if self._listening:
+            try:
+                self._audio_queue.put_nowait(data)
+            except asyncio.QueueFull:
+                _LOGGER.debug("Dropping audio, STT is not keeping up")
+            return
+        if self._detector is None:
+            return
+        # Not listening: keep the latest audio and watch for the caller talking.
+        self._preroll.append(data)
+        self._preroll_bytes += len(data)
+        while self._preroll_bytes > PREROLL_BYTES and len(self._preroll) > 1:
+            self._preroll_bytes -= len(self._preroll.popleft())
+        now = time.monotonic()
+        playing = [t for t in self._playing.values() if now - t >= BARGE_IN_HOLDOFF]
+        if not (self.expect_reply and playing):
+            self._detector.reset()
+            return
+        if self._detector.process(data):
+            self._async_barge_in()
+
+    @callback
+    def _async_barge_in(self) -> None:
+        """The caller started talking over Home Assistant: let them."""
+        _LOGGER.debug("Call %s: caller interrupted playback", self.call_id)
+        self.stats["barge_ins"] += 1
+        self.send_json_background({"type": "stop_playback"})
+        self._interrupted_up_to = self._seq
+        for fut in list(self._playback.values()):
+            if not fut.done():
+                fut.set_result(None)
+        # The words that triggered it start the caller's turn.
+        while not self._audio_queue.empty():
+            self._audio_queue.get_nowait()
+        for chunk in self._preroll:
+            with contextlib.suppress(asyncio.QueueFull):
+                self._audio_queue.put_nowait(chunk)
+        self._preroll.clear()
+        self._preroll_bytes = 0
+        if self._detector is not None:
+            self._detector.reset()
+        self._barged_in = True
+        self._listening = True
 
     @callback
     def send_transcript(self, role: str, text: str) -> None:
@@ -361,14 +481,21 @@ class CallSession:
     # ------------------------------------------------------------------
 
     @callback
-    def start_listening(self) -> None:
-        """Ask the phone to stream its microphone."""
+    def start_listening(self, tone: bool = True) -> None:
+        """Start the caller's turn (the phone plays its tone if asked to)."""
         if self._ended.is_set():
             raise CallEndedError(f"Call ended ({self.end_reason})")
+        self.listen_count += 1
+        if self._barged_in:
+            # They're already talking: keep what we have, no tone.
+            self._barged_in = False
+            self._listening = True
+            self.send_json_background({"type": "listen", "tone": False})
+            return
         while not self._audio_queue.empty():
             self._audio_queue.get_nowait()
         self._listening = True
-        self.send_json_background({"type": "listen"})
+        self.send_json_background({"type": "listen", "tone": tone})
 
     @callback
     def stop_listening(self) -> None:

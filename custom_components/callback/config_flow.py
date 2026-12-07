@@ -17,23 +17,31 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
 )
 
 from .apns import validate_private_key
 from .const import (
+    CONF_BARGE_IN,
     CONF_BUNDLE_ID,
     CONF_CALLER_NAME,
     CONF_KEY_ID,
     CONF_LINGER,
+    CONF_LISTEN_TONE,
     CONF_PRIVATE_KEY,
     CONF_RING_TIMEOUT,
     CONF_TEAM_ID,
+    DEFAULT_BARGE_IN,
     DEFAULT_CALLER_NAME,
     DEFAULT_LINGER,
+    DEFAULT_LISTEN_TONE,
     DEFAULT_RING_TIMEOUT,
     DOMAIN,
+    LISTEN_TONE_OPTIONS,
 )
 
 
@@ -165,6 +173,20 @@ class CallbackOptionsFlow(OptionsFlow):
                         NumberSelectorConfig(
                             min=0, max=60, step=1, unit_of_measurement="s",
                             mode=NumberSelectorMode.BOX,
+                        )
+                    ),
+                    vol.Required(
+                        CONF_BARGE_IN,
+                        default=opts.get(CONF_BARGE_IN, DEFAULT_BARGE_IN),
+                    ): bool,
+                    vol.Required(
+                        CONF_LISTEN_TONE,
+                        default=opts.get(CONF_LISTEN_TONE, DEFAULT_LISTEN_TONE),
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=LISTEN_TONE_OPTIONS,
+                            translation_key=CONF_LISTEN_TONE,
+                            mode=SelectSelectorMode.DROPDOWN,
                         )
                     ),
                 }

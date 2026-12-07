@@ -172,6 +172,8 @@ async def _phone(client, access: str, call_id: str, log: list) -> None:
         if msg.type.name != "TEXT":
             break
         data = json.loads(msg.data)
+        if data["type"] in ("stream_mic", "log"):
+            continue
         log.append(data["type"])
         if data["type"] == "audio_end":
             log.append(("audio_bytes", audio_bytes))
@@ -691,3 +693,22 @@ async def test_app_started_open_call(
 
     resp = await client.post("/api/callback/calls", headers=headers, json={"device_id": "nope-nope"})
     assert resp.status == 404
+
+
+async def test_options_flow(hass: HomeAssistant, setup) -> None:
+    """Barge-in and the listen tone can be changed."""
+    result = await hass.config_entries.options.async_init(setup.entry_id)
+    assert result["type"] == "form"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "caller_name": "Home",
+            "ring_timeout": 30,
+            "linger": 0,
+            "barge_in": False,
+            "listen_tone": "never",
+        },
+    )
+    assert result["type"] == "create_entry"
+    assert setup.options["barge_in"] is False
+    assert setup.options["listen_tone"] == "never"

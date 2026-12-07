@@ -18,7 +18,11 @@ info:
        sends `ready` (reconnecting first if the early connection was lost).
     4. Home Assistant plays audio (`audio_start`, binary frames,
        `audio_end`; or `tone`/`play_url`); the phone answers each with
-       `played` once it has finished playing it.
+       `played` once it has finished playing it. Frames can arrive over time
+       while speech is generated; start playing on the first one.
+    4b. With barge-in (`stream_mic`), the microphone streams the whole call.
+       If the caller talks over Home Assistant, it sends `stop_playback`
+       and then `listen` (no tone); the caller's words continue their turn.
     5. `listen` asks the phone to stream its microphone as binary frames
        until `stop_listening`.
     6. Either side ends the call: `hangup`, or closing the socket after
@@ -56,6 +60,8 @@ channels:
       stopListening: { $ref: "#/components/messages/stopListening" }
       transcript: { $ref: "#/components/messages/transcript" }
       serverHangup: { $ref: "#/components/messages/serverHangup" }
+      streamMic: { $ref: "#/components/messages/streamMic" }
+      stopPlayback: { $ref: "#/components/messages/stopPlayback" }
       cancel: { $ref: "#/components/messages/cancel" }
       # phone -> Home Assistant
       ringing: { $ref: "#/components/messages/ringing" }
@@ -79,6 +85,8 @@ operations:
       - $ref: "#/channels/call/messages/stopListening"
       - $ref: "#/channels/call/messages/transcript"
       - $ref: "#/channels/call/messages/serverHangup"
+      - $ref: "#/channels/call/messages/streamMic"
+      - $ref: "#/channels/call/messages/stopPlayback"
       - $ref: "#/channels/call/messages/cancel"
   receiveFromPhone:
     action: receive
@@ -122,6 +130,9 @@ components:
           channels: { type: integer, enum: [1, 2] }
     audioChunk:
       summary: PCM for the current clip (binary frame, up to 3200 bytes)
+      description: |
+        Chunks can arrive over time (speech is sent while it's generated);
+        play them as they arrive rather than waiting for `audio_end`.
       contentType: application/octet-stream
       payload: { $ref: "#/components/schemas/Pcm" }
     audioEnd:
@@ -156,13 +167,42 @@ components:
           id: { $ref: "#/components/schemas/PlaybackId" }
           name: { type: string, enum: [preannounce] }
     listen:
-      summary: Start streaming the microphone (the phone plays a short "your turn" beep)
+      summary: The caller's turn starts; stream the microphone
+      description: |
+        Play a short "your turn" beep first unless `tone` is false (Home
+        Assistant's "Listen tone" option; always false right after barge-in).
       contentType: application/json
       payload:
         type: object
         required: [type]
         properties:
           type: { const: listen }
+          tone: { type: boolean, default: true }
+    streamMic:
+      summary: Stream the microphone for the rest of the call, also while Home Assistant speaks
+      description: |
+        Sent after `ready` when barge-in is enabled. Home Assistant runs speech
+        detection on the audio while it's playing something; the phone's echo
+        cancellation keeps its own playback out of the microphone. Apps that
+        ignore this keep streaming only between `listen` and `stop_listening`.
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, enabled]
+        properties:
+          type: { const: stream_mic }
+          enabled: { type: boolean }
+    stopPlayback:
+      summary: The caller interrupted; stop playing at once and drop everything queued
+      description: |
+        Home Assistant has already treated the interrupted items as finished:
+        no `played` is needed for them. A `listen` (without tone) follows.
+      contentType: application/json
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: stop_playback }
     stopListening:
       summary: Stop streaming the microphone
       contentType: application/json

@@ -254,6 +254,23 @@ after each answer, and the call ends when you hang up or stay quiet twice in a r
 The assistant runs as the Home Assistant user the phone signed in as. With an
 AI agent that can control Home Assistant, it knows about every entity you've exposed to Assist.
 
+## Natural conversations
+
+- **Streaming:** speech is sent while it's being made, and the phone starts
+  playing straight away. With an AI agent, the reply is spoken while the agent
+  is still writing it.
+- **Interrupting (barge-in):** the phone's microphone stays open during the
+  call (with echo cancellation). Talk over Home Assistant and it stops
+  speaking and listens; what you said becomes your next turn. Works best on
+  the earpiece: on speakerphone, echo can occasionally cut a reply short. Turn
+  it off with **Let me interrupt** in Callback's options.
+- **"Your turn" tone:** by default the phone beeps only the first time it
+  listens in a call (**"Your turn" tone**: first turn only / every turn /
+  never).
+
+Needs the iOS app with streaming support; older app builds keep the
+turn-by-turn behaviour.
+
 ## How it works
 
 - **Ringing**: the integration asks the phone's push relay to ring it. The relay

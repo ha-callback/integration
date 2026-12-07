@@ -1,29 +1,8 @@
 """A single phone call: the audio WebSocket between Home Assistant and the app.
 
-Wire protocol (one WebSocket per call). The app opens it as soon as the phone
-rings, so Home Assistant can stop the ringing when someone else answers; if
-that early connection fails, the app connects again when the user answers.
-
-Server -> app (JSON text frames)
-    {"type": "audio_start", "id": n, "rate": 16000, "width": 2, "channels": 1}
-        followed by binary frames of little-endian PCM, then
-    {"type": "audio_end", "id": n}
-    {"type": "play_url", "id": n, "url": "/api/..."}   media the app fetches
-    {"type": "tone", "id": n, "name": "preannounce"}    app-generated sound
-    {"type": "listen"}            start streaming the microphone
-    {"type": "stop_listening"}    stop streaming the microphone
-    {"type": "transcript", "role": "assistant"|"user", "text": "..."}
-    {"type": "hangup", "reason": "..."}
-    {"type": "cancel", "reason": "answered_elsewhere"|...}   stop ringing
-
-App -> server
-    {"type": "ringing"}           connected while still ringing
-    {"type": "decline", "reason": "declined"|"missed"}
-    {"type": "ready"}             answered and the CallKit audio session is active
-    {"type": "played", "id": n}   playback of item n finished
-    {"type": "hangup"}
-    binary frames: microphone audio, 16 kHz 16-bit mono PCM (only while
-    listening)
+The message protocol is specified in spec/asyncapi.yaml (and the HTTP side in
+spec/openapi.yaml); tests/test_spec_contract.py keeps this file and the spec
+in step.
 """
 
 from __future__ import annotations

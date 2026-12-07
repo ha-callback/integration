@@ -39,6 +39,7 @@ from .entity import phone_device_info
 _LOGGER = logging.getLogger(__name__)
 
 CLIENT_NAME = "Assist Call"
+PLATFORMS = ["ios", "android", "macos", "visionos"]
 
 
 @callback
@@ -150,7 +151,7 @@ class DevicesView(HomeAssistantView):
             {
                 vol.Required("device_id"): vol.All(str, vol.Length(8, 64)),
                 vol.Required("name"): vol.All(str, vol.Length(1, 100)),
-                vol.Optional("platform", default="ios"): vol.In(["ios", "android"]),
+                vol.Optional("platform", default="ios"): vol.In(PLATFORMS),
                 vol.Optional("model"): str,
                 vol.Optional("app_version"): str,
                 vol.Optional("voip_token"): vol.Any(None, vol.Match(r"^[0-9a-fA-F]+$")),

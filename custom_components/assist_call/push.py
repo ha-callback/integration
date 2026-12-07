@@ -29,8 +29,9 @@ async def async_ring(
                 f"{device.name} runs a self-built app. Add your APNs key under "
                 "Assist Call > Reconfigure"
             )
+        extra = {"mac_alert": True} if device.platform == "macos" else {}
         await data.apns.async_send_voip(
-            device.voip_token, payload, sandbox=device.sandbox
+            device.voip_token, payload, sandbox=device.sandbox, **extra
         )
     else:
         raise HomeAssistantError(

@@ -15,7 +15,9 @@ def phone_device_info(device: PhoneDevice) -> DeviceInfo:
     return DeviceInfo(
         identifiers={(DOMAIN, device.device_id)},
         name=device.name,
-        manufacturer="Apple" if device.platform == "ios" else None,
+        manufacturer=(
+            "Apple" if device.platform in ("ios", "macos", "visionos") else None
+        ),
         model=device.model,
         sw_version=device.app_version,
     )

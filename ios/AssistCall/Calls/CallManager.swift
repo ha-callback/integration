@@ -1,6 +1,19 @@
+// CallKit-based calls: iPhone, iPad and Vision Pro. The Mac uses MacCallManager.swift.
+#if !os(macOS)
 import AVFoundation
 import CallKit
 import Combine
+
+private extension CallEndReason {
+    var callKit: CXCallEndedReason {
+        switch self {
+        case .remoteEnded: return .remoteEnded
+        case .failed: return .failed
+        case .unanswered: return .unanswered
+        case .answeredElsewhere: return .answeredElsewhere
+        }
+    }
+}
 
 /// Bridges VoIP pushes, CallKit and call sessions.
 final class CallManager: NSObject, ObservableObject, CXProviderDelegate {
@@ -67,7 +80,7 @@ final class CallManager: NSObject, ObservableObject, CXProviderDelegate {
             }
             let session = CallSession(uuid: uuid, callID: callID, caller: caller)
             session.onRemoteEnd = { [weak self] reason in
-                self?.provider.reportCall(with: uuid, endedAt: Date(), reason: reason)
+                self?.provider.reportCall(with: uuid, endedAt: Date(), reason: reason.callKit)
                 self?.cleanUp(uuid)
             }
             session.onTranscript = { [weak self] role, text in
@@ -151,3 +164,4 @@ final class CallManager: NSObject, ObservableObject, CXProviderDelegate {
         for session in sessions.values { session.audioDidDeactivate() }
     }
 }
+#endif

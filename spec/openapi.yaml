@@ -1,0 +1,233 @@
+openapi: 3.1.0
+info:
+  title: Assist Call – Home Assistant integration API
+  version: 1.0.0
+  description: |
+    HTTP API that the Assist Call phone apps use against a Home Assistant
+    server running the `assist_call` custom integration.
+
+    Authentication uses Home Assistant's own OAuth-style tokens. Apps obtain
+    them either with Home Assistant's login flow (`/auth/login_flow`,
+    `/auth/token`, not described here) or with a one-time pairing code
+    (`POST /api/assist_call/pair`). Either way the client id is the server's
+    origin with a trailing slash (e.g. `https://ha.example.com/`) and
+    access tokens are refreshed via `POST /auth/token`
+    (`grant_type=refresh_token`).
+
+    Audio for a call flows over a WebSocket described in `asyncapi.yaml`.
+servers:
+  - url: "{base}"
+    variables:
+      base:
+        default: http://homeassistant.local:8123
+        description: The Home Assistant base URL the app signed in to.
+security:
+  - homeAssistantToken: []
+paths:
+  /api/assist_call/pair:
+    post:
+      operationId: pair
+      summary: Exchange a one-time QR pairing code for tokens
+      description: |
+        The code comes from the QR code shown by the integration's
+        "Pairing QR code" image (`assistcall://pair?url=<base>&code=<code>`).
+        Codes are single use, expire after 10 minutes, and become invalid after
+        5 wrong attempts. Failed attempts count towards Home Assistant's IP ban.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, client_id]
+              properties:
+                code: { type: string }
+                client_id:
+                  type: string
+                  format: uri
+                  example: https://ha.example.com/
+      responses:
+        "200":
+          description: Tokens for the user who created the code
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tokens" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/NotSetUp" }
+  /api/assist_call/devices:
+    get:
+      operationId: listDevices
+      summary: List the caller's phones (also a check that the integration is installed)
+      responses:
+        "200":
+          description: Phones visible to this user (all phones for admins)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                properties:
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      required: [device_id, name]
+                      properties:
+                        device_id: { type: string }
+                        name: { type: string }
+        "503": { $ref: "#/components/responses/NotSetUp" }
+    post:
+      operationId: registerDevice
+      summary: Register a phone, or update its name and push details
+      description: |
+        Called after sign-in, on every app launch, and when the push token
+        changes. Provide either `push_url` + `relay_token` (apps using the push
+        relay, i.e. App Store / Play Store builds) or `voip_token` (self-built
+        iOS apps; the integration then pushes with its own APNs key).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeviceRegistration" }
+      responses:
+        "200":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_id, created]
+                properties:
+                  device_id: { type: string }
+                  created:
+                    type: boolean
+                    description: True when the phone was new (entities were created).
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: The integration is not installed (Home Assistant has no such route)
+        "503": { $ref: "#/components/responses/NotSetUp" }
+  /api/assist_call/devices/{device_id}:
+    delete:
+      operationId: unregisterDevice
+      summary: Remove the phone and its entities (on sign-out)
+      description: The app should also revoke its refresh token with `POST /auth/revoke`.
+      parameters:
+        - { name: device_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/NotSetUp" }
+  /api/assist_call/calls/{call_id}/decline:
+    post:
+      operationId: declineCall
+      summary: End a ringing call (declined, missed or busy)
+      description: |
+        Fallback for when the call WebSocket is not connected; when it is,
+        the app sends a `decline` message instead (and may send both).
+      parameters:
+        - { name: call_id, in: path, required: true, schema: { $ref: "#/components/schemas/CallId" } }
+        - name: reason
+          in: query
+          schema: { type: string, enum: [declined, missed, busy], default: declined }
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/NotSetUp" }
+  /api/assist_call/calls/{call_id}/ws:
+    get:
+      operationId: callWebSocket
+      summary: Open the call's audio WebSocket
+      description: |
+        Upgrade to a WebSocket (use `ws://` / `wss://`). The app opens it as
+        soon as the phone rings and again on answer if that early connection
+        was lost. Messages are described in `asyncapi.yaml`.
+      parameters:
+        - { name: call_id, in: path, required: true, schema: { $ref: "#/components/schemas/CallId" } }
+      responses:
+        "101": { description: Switching Protocols }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/NotSetUp" }
+components:
+  securitySchemes:
+    homeAssistantToken:
+      type: http
+      scheme: bearer
+      description: A Home Assistant access token.
+  schemas:
+    CallId:
+      type: string
+      pattern: "^[0-9a-f]{32}$"
+    Tokens:
+      type: object
+      required: [access_token, refresh_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Seconds until the access token expires. }
+    DeviceRegistration:
+      type: object
+      required: [device_id, name]
+      properties:
+        device_id:
+          type: string
+          minLength: 8
+          maxLength: 64
+          description: Stable id generated by the app on first launch.
+        name: { type: string, minLength: 1, maxLength: 100 }
+        platform:
+          type: string
+          enum: [ios, android, macos, visionos]
+          default: ios
+          description: |
+            Informational, except that `macos` with a `voip_token` (direct
+            mode) is rung with a time-sensitive alert push instead of a VoIP
+            push, because native macOS has no CallKit.
+        model: { type: string }
+        app_version: { type: string }
+        voip_token:
+          type: [string, "null"]
+          pattern: "^[0-9a-fA-F]+$"
+          description: |
+            Raw APNs token (self-built Apple apps only): the VoIP token on
+            iPhone, iPad and Vision Pro, the normal device token on macOS.
+        sandbox:
+          type: boolean
+          default: false
+          description: The voip_token belongs to the APNs sandbox.
+        push_url:
+          type: [string, "null"]
+          pattern: "^https://[^\\s]+$"
+          maxLength: 512
+          description: The relay's call endpoint, as returned by the relay.
+        relay_token:
+          type: [string, "null"]
+          maxLength: 1024
+          description: Opaque token from the relay's /v1/register.
+    Message:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+  responses:
+    Message:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Message" }
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Message" }
+    NotSetUp:
+      description: The integration is installed but not set up
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Message" }

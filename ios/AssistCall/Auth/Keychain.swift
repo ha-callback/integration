@@ -6,12 +6,22 @@ import Security
 enum Keychain {
     private static let service = "assist-call"
 
+    /// On macOS, use the iOS-style data protection keychain (no password
+    /// prompts, same accessibility rules).
+    private static var platformAttributes: [String: Any] {
+        #if os(macOS)
+        return [kSecUseDataProtectionKeychain as String: true]
+        #else
+        return [:]
+        #endif
+    }
+
     static func save(_ data: Data, for key: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key,
-        ]
+        ].merging(platformAttributes) { $1 }
         SecItemDelete(query as CFDictionary)
         var add = query
         add[kSecValueData as String] = data
@@ -26,7 +36,7 @@ enum Keychain {
             kSecAttrAccount as String: key,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
+        ].merging(platformAttributes) { $1 }
         var result: AnyObject?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
         return result as? Data
@@ -37,7 +47,7 @@ enum Keychain {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key,
-        ]
+        ].merging(platformAttributes) { $1 }
         SecItemDelete(query as CFDictionary)
     }
 }

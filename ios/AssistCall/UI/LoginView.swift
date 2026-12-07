@@ -3,13 +3,21 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var state: AppState
     @State private var linkError: String?
+    #if os(macOS)
+    @EnvironmentObject private var calls: CallManager
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     var body: some View {
         NavigationStack {
             if state.session == nil { LoginView() } else { HomeView() }
         }
+        #if os(macOS)
+        .onAppear { calls.openCallWindow = { openWindow(id: CallWindowID.value) } }
+        #endif
         .onOpenURL { url in
-            // QR code scanned with the Camera app.
+            // QR code scanned with the Camera app, or the link in Home
+            // Assistant's pairing notification opened on this device.
             Task {
                 do { try await state.pair(using: url.absoluteString) }
                 catch { linkError = error.localizedDescription }
@@ -38,20 +46,26 @@ struct LoginView: View {
     var body: some View {
         Form {
             Section {
+                #if os(iOS)
                 Button {
                     scanning = true
                 } label: {
                     Label("Scan pairing QR code", systemImage: "qrcode.viewfinder")
                 }
+                #endif
+                PasteButton(payloadType: String.self) { strings in
+                    guard let link = strings.first else { return }
+                    Task { @MainActor in await pair(link.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                }
+            } header: {
+                Text("Pair without a password")
             } footer: {
-                Text("In Home Assistant open the Assist Call device, press \"New pairing code\" and scan the QR code. No password needed.")
+                Text(pairingHelp)
             }
 
             Section("Or sign in with your Home Assistant account") {
                 TextField("Server URL", text: $serverText)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    .urlEntry()
                     .disabled(flowID != nil)
 
                 ForEach(fields) { field in
@@ -72,7 +86,9 @@ struct LoginView: View {
                 }
             }
         }
+        .formStyle(.grouped)
         .navigationTitle("Assist Call")
+        #if os(iOS)
         .sheet(isPresented: $scanning) {
             QRScannerSheet { text in
                 scanning = false
@@ -82,6 +98,20 @@ struct LoginView: View {
                 }
             }
         }
+        #endif
+    }
+
+    private var pairingHelp: String {
+        #if os(iOS)
+        return "In Home Assistant open the Assist Call device, press \"New pairing code\" and scan the QR code. No password needed."
+        #else
+        return "In Home Assistant open the Assist Call device and press \"New pairing code\". Open the link in the notification that appears on this device, or copy it and paste it here."
+        #endif
+    }
+
+    private func pair(_ link: String) async {
+        do { try await state.pair(using: link) }
+        catch { self.error = error.localizedDescription }
     }
 
     @ViewBuilder
@@ -99,12 +129,8 @@ struct LoginView: View {
         } else if field.isSecret {
             SecureField(field.label, text: binding).textContentType(.password)
         } else {
-            let contentType: UITextContentType? =
-                field.name == "username" ? .username : field.name == "code" ? .oneTimeCode : nil
             TextField(field.label, text: binding)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .textContentType(contentType)
+                .loginEntry(field.name)
         }
     }
 
@@ -147,5 +173,30 @@ struct LoginView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+// Keyboard / autofill hints differ per platform (macOS has no keyboard types).
+private extension View {
+    @ViewBuilder
+    func urlEntry() -> some View {
+        #if os(macOS)
+        self.autocorrectionDisabled()
+        #else
+        self.keyboardType(.URL)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+        #endif
+    }
+
+    @ViewBuilder
+    func loginEntry(_ name: String) -> some View {
+        #if os(macOS)
+        let type: NSTextContentType? = name == "username" ? .username : name == "code" ? .oneTimeCode : nil
+        self.autocorrectionDisabled().textContentType(type)
+        #else
+        let type: UITextContentType? = name == "username" ? .username : name == "code" ? .oneTimeCode : nil
+        self.textInputAutocapitalization(.never).autocorrectionDisabled().textContentType(type)
+        #endif
     }
 }

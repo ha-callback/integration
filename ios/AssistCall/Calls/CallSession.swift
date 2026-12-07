@@ -1,5 +1,10 @@
-import CallKit
 import Foundation
+
+/// Why Home Assistant (or the network) ended a call. Platform-neutral so the
+/// session works on macOS, which has no CallKit.
+enum CallEndReason {
+    case remoteEnded, failed, unanswered, answeredElsewhere
+}
 
 /// One call: the WebSocket to Home Assistant plus the audio engine.
 /// See custom_components/assist_call/call.py for the protocol.
@@ -14,8 +19,10 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
     let caller: String
 
     /// Home Assistant ended the call (or it failed). Report it to CallKit.
-    var onRemoteEnd: ((CXCallEndedReason) -> Void)?
+    var onRemoteEnd: ((CallEndReason) -> Void)?
     var onTranscript: ((_ role: String, _ text: String) -> Void)?
+    /// Answered and connected: Home Assistant is about to speak.
+    var onConnected: (() -> Void)?
 
     private(set) var answered = false
     var muted = false
@@ -113,7 +120,7 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
         teardown()
     }
 
-    private func end(_ reason: CXCallEndedReason) {
+    private func end(_ reason: CallEndReason) {
         guard !finished else { return }
         teardown()
         onRemoteEnd?(reason)
@@ -149,6 +156,7 @@ final class CallSession: NSObject, URLSessionWebSocketDelegate {
         guard answered, socketOpen, audioActive, !readySent else { return }
         readySent = true
         send(["type": "ready"])
+        onConnected?()
     }
 
     // MARK: WebSocket

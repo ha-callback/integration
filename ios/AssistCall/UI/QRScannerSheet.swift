@@ -1,3 +1,5 @@
+// Camera QR scanning: iPhone and iPad only (Vision Pro apps get no camera; Macs use the pairing link).
+#if os(iOS)
 import SwiftUI
 import VisionKit
 
@@ -61,3 +63,4 @@ struct QRScannerSheet: View {
         }
     }
 }
+#endif

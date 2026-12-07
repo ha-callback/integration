@@ -1,0 +1,240 @@
+asyncapi: 3.0.0
+info:
+  title: Assist Call – call audio WebSocket
+  version: 1.0.0
+  description: |
+    One WebSocket per call between the Home Assistant integration (server)
+    and the phone app (client). Operations are described from the
+    **server's** point of view: `send` = Home Assistant → phone,
+    `receive` = phone → Home Assistant.
+
+    Lifecycle
+    1. Home Assistant sends a push (`call_id`, `caller`, `ring_timeout`); the
+       phone shows an incoming call and immediately connects, sending
+       `ringing`.
+    2. If another phone answers first, Home Assistant sends `cancel`
+       (`answered_elsewhere`) and closes the socket.
+    3. When the user answers and the phone's audio is running, the phone
+       sends `ready` (reconnecting first if the early connection was lost).
+    4. Home Assistant plays audio (`audio_start`, binary frames,
+       `audio_end`; or `tone`/`play_url`); the phone answers each with
+       `played` once it has finished playing it.
+    5. `listen` asks the phone to stream its microphone as binary frames
+       until `stop_listening`.
+    6. Either side ends the call: `hangup`, or closing the socket after
+       `ready`. Before `ready`, a closed socket does not end the call.
+
+    Binary frames in both directions are raw PCM, signed 16-bit little
+    endian. Microphone audio is always 16 kHz mono; playback audio uses the
+    format announced in `audio_start`.
+servers:
+  homeAssistant:
+    host: homeassistant.local:8123
+    protocol: ws
+    description: Use wss for https servers. Same host the app signed in to.
+    security:
+      - $ref: "#/components/securitySchemes/homeAssistantToken"
+channels:
+  call:
+    address: /api/assist_call/calls/{call_id}/ws
+    parameters:
+      call_id:
+        description: 32 lowercase hex characters, from the push payload.
+    messages:
+      # Home Assistant -> phone
+      audioStart: { $ref: "#/components/messages/audioStart" }
+      audioChunk: { $ref: "#/components/messages/audioChunk" }
+      audioEnd: { $ref: "#/components/messages/audioEnd" }
+      playUrl: { $ref: "#/components/messages/playUrl" }
+      tone: { $ref: "#/components/messages/tone" }
+      listen: { $ref: "#/components/messages/listen" }
+      stopListening: { $ref: "#/components/messages/stopListening" }
+      transcript: { $ref: "#/components/messages/transcript" }
+      serverHangup: { $ref: "#/components/messages/serverHangup" }
+      cancel: { $ref: "#/components/messages/cancel" }
+      # phone -> Home Assistant
+      ringing: { $ref: "#/components/messages/ringing" }
+      ready: { $ref: "#/components/messages/ready" }
+      played: { $ref: "#/components/messages/played" }
+      decline: { $ref: "#/components/messages/decline" }
+      clientHangup: { $ref: "#/components/messages/clientHangup" }
+      micChunk: { $ref: "#/components/messages/micChunk" }
+operations:
+  sendToPhone:
+    action: send
+    channel: { $ref: "#/channels/call" }
+    messages:
+      - $ref: "#/channels/call/messages/audioStart"
+      - $ref: "#/channels/call/messages/audioChunk"
+      - $ref: "#/channels/call/messages/audioEnd"
+      - $ref: "#/channels/call/messages/playUrl"
+      - $ref: "#/channels/call/messages/tone"
+      - $ref: "#/channels/call/messages/listen"
+      - $ref: "#/channels/call/messages/stopListening"
+      - $ref: "#/channels/call/messages/transcript"
+      - $ref: "#/channels/call/messages/serverHangup"
+      - $ref: "#/channels/call/messages/cancel"
+  receiveFromPhone:
+    action: receive
+    channel: { $ref: "#/channels/call" }
+    messages:
+      - $ref: "#/channels/call/messages/ringing"
+      - $ref: "#/channels/call/messages/ready"
+      - $ref: "#/channels/call/messages/played"
+      - $ref: "#/channels/call/messages/decline"
+      - $ref: "#/channels/call/messages/clientHangup"
+      - $ref: "#/channels/call/messages/micChunk"
+components:
+  securitySchemes:
+    homeAssistantToken:
+      type: httpApiKey
+      name: Authorization
+      in: header
+      description: "`Bearer <Home Assistant access token>` on the upgrade request."
+  schemas:
+    PlaybackId:
+      type: integer
+      minimum: 1
+      description: Sequence number; echo it in `played`.
+    Pcm:
+      type: string
+      format: binary
+      description: Raw signed 16-bit little-endian PCM.
+  messages:
+    audioStart:
+      summary: Start of a clip of PCM audio to play
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, id, rate, width, channels]
+        properties:
+          type: { const: audio_start }
+          id: { $ref: "#/components/schemas/PlaybackId" }
+          rate: { type: integer, example: 16000 }
+          width: { type: integer, const: 2, description: Bytes per sample. }
+          channels: { type: integer, enum: [1, 2] }
+    audioChunk:
+      summary: PCM for the current clip (binary frame, up to 3200 bytes)
+      contentType: application/octet-stream
+      payload: { $ref: "#/components/schemas/Pcm" }
+    audioEnd:
+      summary: End of the clip; play it, then send `played`
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, id]
+        properties:
+          type: { const: audio_end }
+          id: { $ref: "#/components/schemas/PlaybackId" }
+    playUrl:
+      summary: Fetch and play media (non-TTS announcements); then send `played`
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, id, url]
+        properties:
+          type: { const: play_url }
+          id: { $ref: "#/components/schemas/PlaybackId" }
+          url:
+            type: string
+            description: Absolute, or a path relative to the server. Fetch with the bearer token.
+    tone:
+      summary: Play a sound generated on the phone; then send `played`
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, id, name]
+        properties:
+          type: { const: tone }
+          id: { $ref: "#/components/schemas/PlaybackId" }
+          name: { type: string, enum: [preannounce] }
+    listen:
+      summary: Start streaming the microphone (the phone plays a short "your turn" beep)
+      contentType: application/json
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: listen }
+    stopListening:
+      summary: Stop streaming the microphone
+      contentType: application/json
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: stop_listening }
+    transcript:
+      summary: A line of the conversation, for display
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, role, text]
+        properties:
+          type: { const: transcript }
+          role: { type: string, enum: [assistant, user] }
+          text: { type: string }
+    serverHangup:
+      summary: Home Assistant ended the call
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, reason]
+        properties:
+          type: { const: hangup }
+          reason: { type: string, examples: [done, unavailable] }
+    cancel:
+      summary: Stop ringing; the call is no longer needed
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, reason]
+        properties:
+          type: { const: cancel }
+          reason: { type: string, enum: [answered_elsewhere, no_answer] }
+    ringing:
+      summary: Connected while the phone is still ringing
+      contentType: application/json
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: ringing }
+    ready:
+      summary: Answered, and the phone's audio is running
+      contentType: application/json
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: ready }
+    played:
+      summary: Finished playing an item
+      contentType: application/json
+      payload:
+        type: object
+        required: [type, id]
+        properties:
+          type: { const: played }
+          id: { $ref: "#/components/schemas/PlaybackId" }
+    decline:
+      summary: The user declined, or the phone stopped ringing unanswered
+      contentType: application/json
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: decline }
+          reason: { type: string, enum: [declined, missed], default: declined }
+    clientHangup:
+      summary: The user hung up
+      contentType: application/json
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: hangup }
+    micChunk:
+      summary: Microphone audio, 16 kHz mono (binary frame; only while listening)
+      contentType: application/octet-stream
+      payload: { $ref: "#/components/schemas/Pcm" }

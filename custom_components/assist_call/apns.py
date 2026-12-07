@@ -32,6 +32,22 @@ TOKEN_LIFETIME = 50 * 60
 DEAD_TOKEN_REASONS = {"BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"}
 
 
+def mac_alert_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Native macOS has no CallKit/VoIP pushes: ring with a time-sensitive alert.
+
+    The app shows Answer / Decline buttons for the ASSIST_CALL category.
+    """
+    return {
+        "aps": {
+            "alert": {"title": payload.get("caller", "Home Assistant"), "body": "Incoming call"},
+            "sound": "default",
+            "interruption-level": "time-sensitive",
+            "category": "ASSIST_CALL",
+        },
+        **payload,
+    }
+
+
 class APNsError(Exception):
     """APNs rejected a push."""
 
@@ -101,15 +117,22 @@ class APNsClient:
         return self._jwt
 
     async def async_send_voip(
-        self, device_token: str, payload: dict[str, Any], *, sandbox: bool
+        self,
+        device_token: str,
+        payload: dict[str, Any],
+        *,
+        sandbox: bool,
+        mac_alert: bool = False,
     ) -> None:
-        """Send a VoIP push. Raises APNsError on rejection."""
+        """Send a VoIP push (or, for macOS, an alert). Raises APNsError."""
         client = await self._get_client()
         host = HOST_SANDBOX if sandbox else HOST_PRODUCTION
+        if mac_alert:
+            payload = mac_alert_payload(payload)
         headers = {
             "authorization": f"bearer {self._provider_token()}",
-            "apns-topic": f"{self._bundle_id}.voip",
-            "apns-push-type": "voip",
+            "apns-topic": self._bundle_id if mac_alert else f"{self._bundle_id}.voip",
+            "apns-push-type": "alert" if mac_alert else "voip",
             "apns-priority": "10",
             # A call that can't be delivered right now is useless later.
             "apns-expiration": "0",

@@ -10,6 +10,7 @@ import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -32,6 +33,7 @@ if TYPE_CHECKING:
 type AssistCallConfigEntry = ConfigEntry[AssistCallData]
 
 STORAGE_VERSION = 1
+PAIRING_NOTIFICATION_ID = f"{DOMAIN}_pairing"
 
 
 @dataclass
@@ -136,6 +138,18 @@ class PairingManager:
             self.hass, PAIRING_CODE_TTL, lambda _now: self.async_clear()
         )
         async_dispatcher_send(self.hass, SIGNAL_PAIRING_UPDATED)
+        # Devices without a usable camera (Mac, Vision Pro) open this link
+        # instead of scanning the QR code.
+        link = self.qr_payload
+        persistent_notification.async_create(
+            self.hass,
+            "Scan the **Pairing QR code** with the Assist Call app, or on a Mac "
+            f"or Apple Vision Pro [open this link]({link}) with the app "
+            "installed (or copy it and use *Paste pairing link*):\n\n"
+            f"`{link}`\n\nThe code works once and expires in 10 minutes.",
+            title="Assist Call pairing",
+            notification_id=PAIRING_NOTIFICATION_ID,
+        )
         return self.code
 
     @property
@@ -176,6 +190,7 @@ class PairingManager:
         self.user_id = None
         self.base_url = None
         self.expires_at = 0
+        persistent_notification.async_dismiss(self.hass, PAIRING_NOTIFICATION_ID)
         if notify:
             async_dispatcher_send(self.hass, SIGNAL_PAIRING_UPDATED)
 

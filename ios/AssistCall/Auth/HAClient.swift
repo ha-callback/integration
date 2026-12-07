@@ -1,5 +1,9 @@
 import Foundation
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 /// Calls to the Assist Call integration's HTTP API.
 enum HAClient {
@@ -14,7 +18,7 @@ enum HAClient {
     }
 
     static var deviceName: String {
-        get { UserDefaults.standard.string(forKey: "device_name") ?? UIDevice.current.name }
+        get { UserDefaults.standard.string(forKey: "device_name") ?? defaultDeviceName }
         set { UserDefaults.standard.set(newValue, forKey: "device_name") }
     }
 
@@ -23,21 +27,23 @@ enum HAClient {
         var body: [String: Any] = [
             "device_id": deviceID,
             "name": deviceName,
-            "platform": "ios",
+            "platform": PushManager.platform,
             "model": modelIdentifier,
             "app_version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0",
             "sandbox": APSEnvironment.isSandbox,
         ]
         if let voipToken {
             if let relay = try await RelayClient.registration(
-                voipToken: voipToken, sandbox: APSEnvironment.isSandbox
+                pushToken: voipToken, sandbox: APSEnvironment.isSandbox, platform: PushManager.relayPlatform
             ) {
                 // App Store build: Home Assistant rings us through the relay.
                 body["push_url"] = relay.pushURL
                 body["relay_token"] = relay.relayToken
             } else {
-                // Self-built: Home Assistant pushes directly with its own key.
+                // Self-built: Home Assistant pushes directly with its own key
+                // (on macOS this is the regular device token, not a VoIP one).
                 body["voip_token"] = voipToken
+                body["sandbox"] = APSEnvironment.isSandbox
             }
         }
         _ = try await HTTP.send(
@@ -82,12 +88,29 @@ enum HAClient {
         return (URL(string: path, relativeTo: s.baseURL)!.absoluteURL, s.accessToken)
     }
 
+    private static var defaultDeviceName: String {
+        #if os(macOS)
+        return Host.current().localizedName ?? "Mac"
+        #else
+        return UIDevice.current.name
+        #endif
+    }
+
+    /// e.g. "iPhone16,1", "iPad14,3", "RealityDevice14,1", "Mac15,6".
     private static var modelIdentifier: String {
+        #if os(macOS)
+        var size = 0
+        sysctlbyname("hw.model", nil, &size, nil, 0)
+        var model = [CChar](repeating: 0, count: max(size, 1))
+        sysctlbyname("hw.model", &model, &size, nil, 0)
+        return String(cString: model)
+        #else
         var info = utsname()
         uname(&info)
         return withUnsafeBytes(of: &info.machine) { raw in
             String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
         }
+        #endif
     }
 }
 
@@ -95,7 +118,14 @@ enum HAClient {
 /// use the sandbox; TestFlight and App Store builds use production.
 enum APSEnvironment {
     static let isSandbox: Bool = {
-        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+        #if os(macOS)
+        let url: URL? = Bundle.main.bundleURL.appending(path: "Contents/embedded.provisionprofile")
+        let key = "com.apple.developer.aps-environment"
+        #else
+        let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+        let key = "aps-environment"
+        #endif
+        guard let url,
               let data = try? Data(contentsOf: url),
               let text = String(data: data, encoding: .isoLatin1),
               let start = text.range(of: "<plist"),
@@ -105,6 +135,6 @@ enum APSEnvironment {
               ) as? [String: Any],
               let entitlements = plist["Entitlements"] as? [String: Any]
         else { return false }  // no profile: App Store build
-        return entitlements["aps-environment"] as? String == "development"
+        return entitlements[key] as? String == "development"
     }()
 }

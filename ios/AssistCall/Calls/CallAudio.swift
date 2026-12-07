@@ -19,7 +19,9 @@ final class CallAudio {
     var onCapture: ((Data) -> Void)?
 
     /// Call before CallKit activates the audio session (in the answer action).
+    /// macOS has no audio session; the engine's voice processing is enough.
     static func configureSession() {
+        #if !os(macOS)
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth])
@@ -27,9 +29,10 @@ final class CallAudio {
         } catch {
             print("Audio session configuration failed: \(error)")
         }
+        #endif
     }
 
-    /// Call from CXProviderDelegate.didActivate.
+    /// Call from CXProviderDelegate.didActivate (on macOS: right after answering).
     func start() throws {
         guard !running else { return }
         let input = engine.inputNode

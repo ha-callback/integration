@@ -13,7 +13,7 @@ final class AppState: ObservableObject {
 
     init() {
         Task { session = await TokenStore.shared.current; await register() }
-        VoIPPushManager.shared.onTokenChange = { [weak self] _ in
+        PushManager.shared.onTokenChange = { [weak self] _ in
             Task { await self?.register() }
         }
     }
@@ -40,7 +40,7 @@ final class AppState: ObservableObject {
             session = nil
             return
         }
-        let token = VoIPPushManager.shared.token
+        let token = PushManager.shared.token
         do {
             try await HAClient.register(voipToken: token)
             registration = token == nil ? "Registered, waiting for push token" : "Ready to receive calls"
@@ -59,7 +59,8 @@ final class AppState: ObservableObject {
 
     func signOut() async {
         await HAClient.unregister()
-        if let s = await TokenStore.shared.current { await LoginAPI.revoke(s) }
+        let current = await TokenStore.shared.current
+        if let current { await LoginAPI.revoke(current) }
         await TokenStore.shared.set(nil)
         RelayClient.clearCache()
         session = nil

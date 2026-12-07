@@ -114,6 +114,11 @@ async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
         context=Context(user_id=hass_admin_user.id),
     )
     payload = entry.runtime_data.pairing.qr_payload
+    # The same link is offered as a notification for camera-less devices.
+    from homeassistant.components.persistent_notification import _async_get_or_create_notifications
+
+    notes = _async_get_or_create_notifications(hass)
+    assert payload in notes["assist_call_pairing"]["message"]
     parsed = urlparse(payload)
     assert parsed.scheme == "assistcall"
     query = parse_qs(parsed.query)
@@ -126,7 +131,8 @@ async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
     tokens = await resp.json()
     assert tokens["refresh_token"] and tokens["access_token"]
 
-    # Codes are single use.
+    # Codes are single use, and the notification goes away once used.
+    assert "assist_call_pairing" not in _async_get_or_create_notifications(hass)
     resp = await client.post("/api/assist_call/pair", json=body)
     assert resp.status == 401
 

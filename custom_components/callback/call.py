@@ -108,6 +108,7 @@ class CallSession:
         self._barged_in = False
         self._interrupted_up_to = 0  # playbacks up to this id were cut off
         self.listen_count = 0
+        self.greeted = False  # the greeting is said once per call
 
     # ------------------------------------------------------------------
     # Lifecycle

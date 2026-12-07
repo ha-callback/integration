@@ -29,6 +29,7 @@ from .const import (
     CONF_BARGE_IN,
     CONF_BUNDLE_ID,
     CONF_CALLER_NAME,
+    CONF_GREETING,
     CONF_KEY_ID,
     CONF_LINGER,
     CONF_LISTEN_TONE,
@@ -37,6 +38,7 @@ from .const import (
     CONF_TEAM_ID,
     DEFAULT_BARGE_IN,
     DEFAULT_CALLER_NAME,
+    DEFAULT_GREETING,
     DEFAULT_LINGER,
     DEFAULT_LISTEN_TONE,
     DEFAULT_RING_TIMEOUT,
@@ -148,6 +150,8 @@ class CallbackOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Edit options."""
         if user_input is not None:
+            # An emptied (optional) greeting means no greeting.
+            user_input.setdefault(CONF_GREETING, "")
             return self.async_create_entry(data=user_input)
         opts = self.config_entry.options
         return self.async_show_form(
@@ -158,6 +162,12 @@ class CallbackOptionsFlow(OptionsFlow):
                         CONF_CALLER_NAME,
                         default=opts.get(CONF_CALLER_NAME, DEFAULT_CALLER_NAME),
                     ): str,
+                    vol.Optional(
+                        CONF_GREETING,
+                        description={
+                            "suggested_value": opts.get(CONF_GREETING, DEFAULT_GREETING)
+                        },
+                    ): TextSelector(),
                     vol.Required(
                         CONF_RING_TIMEOUT,
                         default=opts.get(CONF_RING_TIMEOUT, DEFAULT_RING_TIMEOUT),

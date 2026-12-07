@@ -30,10 +30,11 @@ from homeassistant.components.assist_satellite import (
     AssistSatelliteEntityFeature,
 )
 from homeassistant.core import Context, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, TemplateError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.template import Template
 
 from .apns import APNsError
 from .audio import async_open_tts_stream, async_read_tts
@@ -44,12 +45,14 @@ from .const import (
     AUDIO_WIDTH,
     CONF_BARGE_IN,
     CONF_CALLER_NAME,
+    CONF_GREETING,
     CONF_LINGER,
     CONF_LISTEN_TONE,
     CONF_RING_TIMEOUT,
     CONNECT_GRACE,
     DEFAULT_BARGE_IN,
     DEFAULT_CALLER_NAME,
+    DEFAULT_GREETING,
     DEFAULT_LINGER,
     DEFAULT_LISTEN_TONE,
     DEFAULT_RING_TIMEOUT,
@@ -307,9 +310,11 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         await self._async_cancel_conversation()
         # Synthesize first: a TTS failure must not become a silent call.
         prepared = await self._async_prepare(announcement)
+        greeting = await self._async_prepare_greeting()
         call = await self._async_get_call()
         call.expect_reply = False
         try:
+            await self._async_greet(call, greeting, prepared)
             await self._async_play_prepared(call, prepared)
         finally:
             self._linger(call)
@@ -325,10 +330,12 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         await self._async_cancel_conversation()
         # Synthesize first: a TTS failure must not become a silent call.
         prepared = await self._async_prepare(start_announcement)
+        greeting = await self._async_prepare_greeting()
         call = await self._async_get_call()
         # The caller may answer while the question is still playing.
         call.expect_reply = True
         try:
+            await self._async_greet(call, greeting, prepared)
             await self._async_play_prepared(call, prepared)
         except Exception:
             self._linger(call)
@@ -339,6 +346,44 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             self._async_conversation(call, single_turn),
             f"{self.entity_id} conversation",
         )
+
+    async def _async_prepare_greeting(self) -> PreparedAudio | None:
+        """Synthesize the greeting option, unless the current call already had it.
+
+        A greeting that can't be made is skipped rather than failing the call.
+        """
+        if self._call is not None and not self._call.ended and self._call.greeted:
+            return None
+        raw = str(self._option(CONF_GREETING, DEFAULT_GREETING) or "").strip()
+        if not raw:
+            return None
+        try:
+            text = Template(raw, self.hass).async_render(parse_result=False).strip()
+            if not text:
+                return None
+            announcement = await self._resolve_announcement_media_id(text, None)
+            return await self._async_prepare(announcement)
+        except (HomeAssistantError, TemplateError) as err:
+            _LOGGER.warning("Skipping the greeting for %s: %s", self.entity_id, err)
+            return None
+
+    async def _async_greet(
+        self,
+        call: CallSession,
+        greeting: PreparedAudio | None,
+        prepared: PreparedAudio | None = None,
+    ) -> None:
+        """Say the greeting once per call, before anything else (after the chime)."""
+        if call.greeted:
+            return
+        call.greeted = True
+        if greeting is None:
+            return
+        if prepared is not None and prepared.preannounce:
+            # Chime, greeting, message: move the chime in front of the greeting.
+            greeting.preannounce = True
+            prepared.preannounce = False
+        await self._async_play_prepared(call, greeting)
 
     async def _async_prepare(
         self, announcement: AssistSatelliteAnnouncement
@@ -433,12 +478,18 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         return call
 
     async def _async_app_call(self, call: CallSession) -> None:
+        greeting = await self._async_prepare_greeting()
         try:
             await call.async_wait_answered()
         except CallError:
             return
         self.async_write_ha_state()
         self._conversation_id = None  # a fresh conversation for each call
+        call.expect_reply = True  # they can start talking over the greeting
+        try:
+            await self._async_greet(call, greeting)
+        except CallEndedError:
+            return
         await self._async_conversation(call, single_turn=False, open_ended=True)
 
     async def _async_conversation(

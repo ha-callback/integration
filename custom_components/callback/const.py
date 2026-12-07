@@ -18,6 +18,7 @@ CONF_LINGER: Final = "linger"
 CONF_CALLER_NAME: Final = "caller_name"
 CONF_BARGE_IN: Final = "barge_in"
 CONF_LISTEN_TONE: Final = "listen_tone"
+CONF_GREETING: Final = "greeting"
 
 DEFAULT_RING_TIMEOUT: Final = 30
 DEFAULT_LINGER: Final = 6
@@ -26,6 +27,8 @@ DEFAULT_BARGE_IN: Final = True
 # When the phone beeps for "your turn": first (first time per call), always, never.
 LISTEN_TONE_OPTIONS: Final = ["first", "always", "never"]
 DEFAULT_LISTEN_TONE: Final = "first"
+# Said at the start of every call (a template; empty = no greeting).
+DEFAULT_GREETING: Final = "Hi."
 
 # Extra seconds, on top of the ring timeout, that the phone gets to unlock,
 # refresh its token and open the audio WebSocket after the user answers.

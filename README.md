@@ -264,6 +264,9 @@ AI agent that can control Home Assistant, it knows about every entity you've exp
   speaking and listens; what you said becomes your next turn. Works best on
   the earpiece: on speakerphone, echo can occasionally cut a reply short. Turn
   it off with **Let me interrupt** in Callback's options.
+- **Greeting:** every call starts with "Hi." (option **Greeting**; a
+  template like `{{ 'Good morning' if now().hour < 12 else 'Hello' }}` works;
+  empty for none). It's said once per call, after the chime if there is one.
 - **"Your turn" tone:** by default the phone beeps only the first time it
   listens in a call (**"Your turn" tone**: first turn only / every turn /
   never).

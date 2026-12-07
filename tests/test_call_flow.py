@@ -97,7 +97,8 @@ async def setup(hass: HomeAssistant):
             "bundle_id": "com.example.hacallback",
             "private_key": _p8(),
         },
-        options={"linger": 0},
+        # No greeting, so tests below hear exactly their own messages.
+        options={"linger": 0, "greeting": ""},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -710,5 +711,6 @@ async def test_options_flow(hass: HomeAssistant, setup) -> None:
         },
     )
     assert result["type"] == "create_entry"
+    assert setup.options["greeting"] == ""  # emptied: no greeting
     assert setup.options["barge_in"] is False
     assert setup.options["listen_tone"] == "never"

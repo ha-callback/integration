@@ -504,3 +504,25 @@ async def test_registration_rejects_http_push_url(
         },
     )
     assert resp.status == 400
+
+
+async def test_pairing_image(hass: HomeAssistant, setup, hass_admin_user) -> None:
+    """No code: a plain hint image (not a QR). After pressing: the QR code."""
+    from homeassistant.components.image import async_get_image
+
+    image = await async_get_image(hass, "image.callback_pairing_qr_code")
+    assert image.content_type == "image/svg+xml"
+    assert b"New pairing code" in image.content
+    assert b"\\u" not in image.content
+
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.callback_new_pairing_code"},
+        blocking=True,
+        context=Context(user_id=hass_admin_user.id),
+    )
+    await hass.async_block_till_done()
+    image = await async_get_image(hass, "image.callback_pairing_qr_code")
+    assert image.content_type == "image/png"
+    assert image.content.startswith(b"\x89PNG")

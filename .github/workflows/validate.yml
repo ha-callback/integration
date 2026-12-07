@@ -17,6 +17,10 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+          # TODO before submitting to the HACS default list: add repository
+          # topics (home-assistant, hacs, integration) and a brand entry in
+          # home-assistant/brands, then remove this line.
+          ignore: brands topics
 
   tests:
     runs-on: ubuntu-latest

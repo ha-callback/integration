@@ -1,0 +1,36 @@
+# Lights left on: ask, confirm what was heard, and act on the same call.
+alias: Ask about bedroom 3 downlights at 5pm
+triggers:
+  - trigger: time
+    at: "17:00:00"
+conditions:
+  - condition: state
+    entity_id: light.bedroom_3_downlights
+    state: "on"
+actions:
+  - action: callback.ask_question
+    target:
+      entity_id: assist_satellite.iphone
+    data:
+      question: It is 5pm and bedroom 3 downlights are on. Should we turn them off?
+      # Context for answers handed to the assistant ("dim them to 20%").
+      entities:
+        - light.bedroom_3_downlights
+      answers:
+        - id: "yes"
+          sentences: ["yes [please]", "turn [it|them] off"]
+          response: OK, turning off the bedroom 3 downlights.
+          action:
+            - action: light.turn_off
+              target:
+                entity_id: light.bedroom_3_downlights
+        - id: "no"
+          sentences: ["no", "leave [it|them] on"]
+          response: OK, I'll leave them on.
+    response_variable: reply
+  - if: "{{ reply.answered_by is none or reply.handled_by is none }}"
+    then:
+      - action: notify.notify
+        data:
+          message: Bedroom 3 downlights are on and nobody answered the call.
+mode: single

@@ -184,6 +184,42 @@ tells the other phones to end their incoming call. If a phone couldn't
 connect while ringing (no network, for example), it rings until its own ring
 timeout runs out.
 
+## Confirm and act on the answer
+
+`callback.ask_question` can handle the answer itself, on the same call: give an
+answer a `response` (said back, can be a template) and an `action` (run
+afterwards). With no `response`, it confirms what it heard ("I heard
+\"yes please\"."). Silence gets "Sorry, I didn't catch that" and the question
+once more. Answers that match none of your sentences, e.g. "dim them to 20%",
+go to the phone's assistant together with the question and the `entities`
+you list, so it knows what "them" is.
+
+```yaml
+- action: callback.ask_question
+  target:
+    entity_id: assist_satellite.iphone
+  data:
+    question: It is 5pm and bedroom 3 downlights are on. Should we turn them off?
+    entities:
+      - light.bedroom_3_downlights
+    answers:
+      - id: "yes"
+        sentences: ["yes [please]", "turn [it|them] off"]
+        response: OK, turning off the bedroom 3 downlights.
+        action:
+          - action: light.turn_off
+            target:
+              entity_id: light.bedroom_3_downlights
+      - id: "no"
+        sentences: ["no", "leave [it|them] on"]
+        response: OK, I'll leave them on.
+```
+
+The response also reports `handled_by` (`answer`, `assistant` or none) and
+the `response` that was said. Turn parts off with `confirm`, `retry` and
+`fallback_to_assistant` (all on by default). Full example:
+[`examples/lights_left_on.yaml`](examples/lights_left_on.yaml).
+
 ## Let the AI handle the answer
 
 With an AI conversation agent (OpenAI, Anthropic, Google, Ollama, ...) set as

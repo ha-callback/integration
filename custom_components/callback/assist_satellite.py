@@ -141,6 +141,8 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         self._continue_conversation = False
         self._pipeline_error = False
         self._heard_speech = False
+        # While > 0 the call isn't hung up between steps (see hold_call).
+        self._call_holds = 0
 
     async def async_added_to_hass(self) -> None:
         """Register with runtime data."""
@@ -286,7 +288,28 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
     @callback
     def _linger(self, call: CallSession) -> None:
         """Keep the line open briefly so a follow-up action can reuse it."""
+        if self._call_holds:
+            return  # a multi-step exchange is still using the call
         call.schedule_hangup(float(self._option(CONF_LINGER, DEFAULT_LINGER)))
+
+    @property
+    def in_call(self) -> bool:
+        """True while a call is connected."""
+        return self._call is not None and self._call.active
+
+    @callback
+    def hold_call(self) -> None:
+        """Keep the call open between steps (ask, confirm, act)."""
+        self._call_holds += 1
+        if self._call is not None:
+            self._call.cancel_scheduled_hangup()
+
+    @callback
+    def release_call(self) -> None:
+        """Done with the steps: hang up after the usual linger time."""
+        self._call_holds = max(0, self._call_holds - 1)
+        if not self._call_holds and self._call is not None and self._call.active:
+            self._linger(self._call)
 
     async def async_announce(self, announcement: AssistSatelliteAnnouncement) -> None:
         """Call the phone and play the announcement."""

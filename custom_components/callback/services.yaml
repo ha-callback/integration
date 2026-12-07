@@ -36,11 +36,34 @@ ask_question:
     answers:
       example: |
         - id: "yes"
-          sentences: ["yes [please]", "turn it off"]
+          sentences: ["yes [please]", "turn [it|them] off"]
+          response: "OK, turning them off."
+          action:
+            - action: light.turn_off
+              target:
+                entity_id: light.bedroom_3_downlights
         - id: "no"
-          sentences: ["no", "leave it on"]
+          sentences: ["no", "leave [it|them] on"]
+          response: "OK, leaving them on."
       selector:
         object:
+    entities:
+      example: light.bedroom_3_downlights
+      selector:
+        entity:
+          multiple: true
+    confirm:
+      default: true
+      selector:
+        boolean:
+    retry:
+      default: true
+      selector:
+        boolean:
+    fallback_to_assistant:
+      default: true
+      selector:
+        boolean:
     mode:
       default: first
       selector:

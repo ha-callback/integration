@@ -39,6 +39,7 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.script import Script, async_validate_actions_config
 from homeassistant.helpers.target import (
     TargetSelection,
     async_extract_referenced_entity_ids,
@@ -64,25 +65,35 @@ _BASE = {
 
 ANNOUNCE_SCHEMA = vol.Schema({**_BASE, vol.Required("message"): cv.string})
 
+ANSWER_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): cv.string,
+        vol.Required("sentences"): vol.All(cv.ensure_list, [cv.string]),
+        # Said on the same call when this answer is heard (template).
+        vol.Optional("response"): cv.template,
+        # Run after the response (script syntax).
+        vol.Optional("action"): cv.SCRIPT_SCHEMA,
+    }
+)
+
 ASK_QUESTION_SCHEMA = vol.Schema(
     {
         **_BASE,
         vol.Required("question"): cv.string,
-        vol.Optional("answers"): vol.All(
-            cv.ensure_list,
-            [
-                vol.Schema(
-                    {
-                        vol.Required("id"): cv.string,
-                        vol.Required("sentences"): vol.All(
-                            cv.ensure_list, [cv.string]
-                        ),
-                    }
-                )
-            ],
-        ),
+        vol.Optional("answers"): vol.All(cv.ensure_list, [ANSWER_SCHEMA]),
+        # What the question is about: context for answers handed to the assistant.
+        vol.Optional("entities"): cv.entity_ids,
+        # Say what was heard when the matched answer has no response.
+        vol.Optional("confirm", default=True): cv.boolean,
+        # Ask once more after silence (or an unclear answer, without fallback).
+        vol.Optional("retry", default=True): cv.boolean,
+        # Answers that match none of the sentences go to the phone's assistant.
+        vol.Optional("fallback_to_assistant", default=True): cv.boolean,
     }
 )
+
+SORRY_RETRY = "Sorry, I didn't catch that."
+SORRY_GIVE_UP = "Sorry, I didn't get an answer."
 
 START_CONVERSATION_SCHEMA = vol.Schema(
     {
@@ -195,13 +206,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         )
 
     async def ask_question(call: ServiceCall) -> ServiceResponse:
-        kwargs: dict[str, Any] = {
-            "question": call.data["question"],
-            "preannounce": call.data["preannounce"],
-            "answers": call.data.get("answers"),
-        }
         return await _async_run(
-            hass, call, lambda sat: sat.async_internal_ask_question(**kwargs)
+            hass, call, lambda sat: async_question_dialogue(hass, call, sat)
         )
 
     hass.services.async_register(
@@ -289,10 +295,157 @@ async def _async_run(
     return response
 
 
-def _answer(result: AssistSatelliteAnswer | None) -> dict[str, Any]:
+def _answer(result: AssistSatelliteAnswer | dict[str, Any] | None) -> dict[str, Any]:
+    if isinstance(result, dict):
+        return result
     if result is None:
         return {"id": None, "sentence": None, "slots": {}}
     return {"id": result.id, "sentence": result.sentence, "slots": result.slots}
+
+
+async def async_question_dialogue(
+    hass: HomeAssistant, call: ServiceCall, sat: CallbackSatellite
+) -> dict[str, Any]:
+    """Ask, then confirm and act on the answer, all on the same call.
+
+    1. Ask; after silence (or an unclear answer when there's no assistant
+       fallback) apologise and ask once more.
+    2. A matched answer: say its response (or what was heard), then run its
+       action.
+    3. Anything else: hand the words to the phone's assistant, with the
+       question and the hinted entities as context, and say its reply.
+    """
+    data = call.data
+    answers: list[dict[str, Any]] = data.get("answers") or []
+    by_id = {answer["id"]: answer for answer in answers}
+    question: str = data["question"]
+    entity_ids: list[str] = data.get("entities", [])
+    attempts = 2 if data["retry"] else 1
+    outcome: dict[str, Any] = {
+        **_answer(None),
+        "handled_by": None,
+        "response": None,
+    }
+
+    sat.hold_call()
+    try:
+        result: AssistSatelliteAnswer | None = None
+        for attempt in range(attempts):
+            last = attempt == attempts - 1
+            try:
+                result = await sat.async_internal_ask_question(
+                    question=question if attempt == 0 else f"{SORRY_RETRY} {question}",
+                    preannounce=data["preannounce"] if attempt == 0 else False,
+                    answers=[
+                        {"id": a["id"], "sentences": a["sentences"]} for a in answers
+                    ]
+                    or None,
+                )
+            except HomeAssistantError as err:
+                # Nothing was said. Ask again while the call is still up.
+                if attempt == 0 and not sat.in_call:
+                    raise
+                if last or not sat.in_call:
+                    outcome["error"] = str(err)
+                    result = None
+                    break
+                continue
+            if result.id is not None or not answers:
+                break  # matched (or an open question: any words will do)
+            if data["fallback_to_assistant"]:
+                break  # the assistant handles it below
+            if last:
+                break
+
+        if result is None:
+            if sat.in_call:
+                await _async_say(sat, SORRY_GIVE_UP)
+            return outcome
+
+        outcome.update(_answer(result))
+        variables = {
+            "answer": _answer(result),
+            "entities": entity_ids,
+            "question": question,
+        }
+
+        if result.id is not None:
+            answer = by_id.get(result.id, {})
+            if (template := answer.get("response")) is not None:
+                outcome["response"] = template.async_render(variables, parse_result=False)
+            elif data["confirm"]:
+                outcome["response"] = f'I heard "{result.sentence}".'
+            if outcome["response"]:
+                await _async_say(sat, outcome["response"])
+            outcome["handled_by"] = "answer"
+            if actions := answer.get("action"):
+                await _async_run_actions(hass, call, actions, variables, result.id)
+            return outcome
+
+        if answers and data["fallback_to_assistant"] and result.sentence:
+            outcome["response"] = await _async_ask_assistant(
+                hass, call, sat, question, result.sentence, entity_ids
+            )
+            outcome["handled_by"] = "assistant"
+            if outcome["response"]:
+                await _async_say(sat, outcome["response"])
+            return outcome
+
+        if answers:
+            await _async_say(sat, SORRY_GIVE_UP)
+        elif data["confirm"] and result.sentence:
+            outcome["response"] = f'I heard "{result.sentence}".'
+            await _async_say(sat, outcome["response"])
+        return outcome
+    finally:
+        sat.release_call()
+
+
+async def _async_say(sat: CallbackSatellite, message: str) -> None:
+    """Speak on the current call (it is held open, so this doesn't ring)."""
+    try:
+        await sat.async_internal_announce(message=message, preannounce=False)
+    except HomeAssistantError as err:
+        _LOGGER.warning("Couldn't say %r on %s: %s", message, sat.entity_id, err)
+
+
+async def _async_run_actions(
+    hass: HomeAssistant,
+    call: ServiceCall,
+    actions: list[dict[str, Any]],
+    variables: dict[str, Any],
+    answer_id: str,
+) -> None:
+    actions = await async_validate_actions_config(hass, actions)
+    script = Script(
+        hass, actions, f"Callback answer {answer_id}", DOMAIN, logger=_LOGGER
+    )
+    await script.async_run(run_variables=variables, context=call.context)
+
+
+async def _async_ask_assistant(
+    hass: HomeAssistant,
+    call: ServiceCall,
+    sat: CallbackSatellite,
+    question: str,
+    sentence: str,
+    entity_ids: list[str],
+) -> str:
+    """Let the phone's assistant handle an answer that matched no sentence."""
+    pipeline = async_get_pipeline(hass, sat._resolve_pipeline())  # noqa: SLF001
+    result = await conversation.async_converse(
+        hass,
+        text=sentence,
+        conversation_id=None,
+        context=call.context,
+        language=pipeline.conversation_language,
+        agent_id=pipeline.conversation_engine,
+        device_id=sat.registry_entry.device_id if sat.registry_entry else None,
+        satellite_id=sat.entity_id,
+        extra_system_prompt=build_call_prompt(hass, question, entity_ids, None),
+    )
+    speech = result.response.speech.get("plain", {}).get("speech", "")
+    return str(speech)
 
 
 async def async_ring_first(

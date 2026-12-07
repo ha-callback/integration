@@ -16,12 +16,14 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import (
     APP_URL_SCHEME,
     DOMAIN,
     PAIRING_CODE_TTL,
     PAIRING_MAX_FAILURES,
+    SIGNAL_DEVICE_UPDATED,
     SIGNAL_PAIRING_UPDATED,
 )
 
@@ -29,6 +31,7 @@ if TYPE_CHECKING:
     from .apns import APNsClient
     from .assist_satellite import CallbackSatellite
     from .call import CallSession
+    from .status import RelayMonitor
 
 type CallbackConfigEntry = ConfigEntry[CallbackData]
 
@@ -44,13 +47,35 @@ class PhoneDevice:
     name: str
     user_id: str
     platform: str = "ios"
-    model: str | None = None
+    manufacturer: str | None = None
+    model: str | None = None  # e.g. "iPhone", "iPad", "Mac", "Google Pixel 8"
+    model_id: str | None = None  # e.g. "iPhone16,1"
+    os_version: str | None = None  # e.g. "iOS 26.1"
     app_version: str | None = None
     voip_token: str | None = None  # raw APNs token (own-build mode)
     sandbox: bool = False
     refresh_token_id: str | None = None
     push_url: str | None = None  # relay endpoint (App Store mode)
     relay_token: str | None = None
+    registered_at: str | None = None  # ISO time of the last registration
+    last_call_at: str | None = None  # ISO time the last call ended
+    last_call_result: str | None = None  # how it ended, e.g. "done", "declined"
+
+    @property
+    def push_method(self) -> str:
+        """How this phone is rung: relay, direct, or none."""
+        if self.push_url and self.relay_token:
+            return "relay"
+        if self.voip_token:
+            return "direct"
+        return "none"
+
+    @property
+    def relay_base_url(self) -> str | None:
+        """The relay's base URL (push_url without /v1/call)."""
+        if not self.push_url:
+            return None
+        return self.push_url.removesuffix("/v1/call").rstrip("/")
 
 
 class DeviceStore:
@@ -58,6 +83,7 @@ class DeviceStore:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize."""
+        self._hass = hass
         self._store: Store[dict[str, Any]] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.devices"
         )
@@ -66,8 +92,10 @@ class DeviceStore:
     async def async_load(self) -> None:
         """Load from disk."""
         data = await self._store.async_load() or {}
+        known = set(PhoneDevice.__dataclass_fields__)
         self._devices = {
-            d["device_id"]: PhoneDevice(**d) for d in data.get("devices", [])
+            d["device_id"]: PhoneDevice(**{k: v for k, v in d.items() if k in known})
+            for d in data.get("devices", [])
         }
 
     def _data(self) -> dict[str, Any]:
@@ -92,10 +120,18 @@ class DeviceStore:
     @callback
     def async_upsert(self, device: PhoneDevice) -> bool:
         """Insert or update a device. Returns True if it is new."""
-        is_new = device.device_id not in self._devices
+        previous = self._devices.get(device.device_id)
+        if previous is not None:
+            # Registration doesn't know about calls; keep their history.
+            device.last_call_at = previous.last_call_at
+            device.last_call_result = previous.last_call_result
         self._devices[device.device_id] = device
         self._schedule_save()
-        return is_new
+        if previous is not None:
+            async_dispatcher_send(
+                self._hass, SIGNAL_DEVICE_UPDATED.format(device.device_id)
+            )
+        return previous is None
 
     @callback
     def async_remove(self, device_id: str) -> PhoneDevice | None:
@@ -103,6 +139,17 @@ class DeviceStore:
         device = self._devices.pop(device_id, None)
         self._schedule_save()
         return device
+
+    @callback
+    def async_record_call(self, device_id: str, result: str) -> None:
+        """Remember when and how the last call to a phone ended."""
+        if device := self._devices.get(device_id):
+            device.last_call_at = dt_util.utcnow().isoformat()
+            device.last_call_result = result
+            self._schedule_save()
+            async_dispatcher_send(
+                self._hass, SIGNAL_DEVICE_UPDATED.format(device_id)
+            )
 
     @callback
     def async_clear_token(self, device_id: str) -> None:
@@ -202,5 +249,6 @@ class CallbackData:
     apns: APNsClient | None  # only when the user configured their own APNs key
     devices: DeviceStore
     pairing: PairingManager
+    relays: RelayMonitor | None = None
     calls: dict[str, CallSession] = field(default_factory=dict)
     satellites: dict[str, CallbackSatellite] = field(default_factory=dict)

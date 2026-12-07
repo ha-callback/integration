@@ -25,6 +25,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
 
 from .const import (
     APP_OAUTH_CALLBACK,
@@ -198,8 +199,11 @@ class DevicesView(HomeAssistantView):
                 vol.Required("device_id"): vol.All(str, vol.Length(8, 64)),
                 vol.Required("name"): vol.All(str, vol.Length(1, 100)),
                 vol.Optional("platform", default="ios"): vol.In(PLATFORMS),
-                vol.Optional("model"): str,
-                vol.Optional("app_version"): str,
+                vol.Optional("manufacturer"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("model"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("model_id"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("os_version"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("app_version"): vol.All(str, vol.Length(max=100)),
                 vol.Optional("voip_token"): vol.Any(None, vol.Match(r"^[0-9a-fA-F]+$")),
                 vol.Optional("sandbox", default=False): bool,
                 vol.Optional("push_url"): vol.Any(
@@ -226,15 +230,22 @@ class DevicesView(HomeAssistantView):
             name=data["name"],
             user_id=existing.user_id if existing else user.id,
             platform=data["platform"],
+            manufacturer=data.get("manufacturer"),
             model=data.get("model"),
+            model_id=data.get("model_id"),
+            os_version=data.get("os_version"),
             app_version=data.get("app_version"),
             voip_token=data.get("voip_token"),
             sandbox=data["sandbox"],
             refresh_token_id=request.get(KEY_HASS_REFRESH_TOKEN_ID),
             push_url=data.get("push_url"),
             relay_token=data.get("relay_token"),
+            registered_at=dt_util.utcnow().isoformat(),
         )
+        relay_changed = (existing.relay_base_url if existing else None) != device.relay_base_url
         is_new = store.async_upsert(device)
+        if relay_changed and (relays := entry.runtime_data.relays):
+            await relays.async_request_refresh()
 
         dr.async_get(hass).async_get_or_create(
             config_entry_id=entry.entry_id, **phone_device_info(device)

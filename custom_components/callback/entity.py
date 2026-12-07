@@ -12,14 +12,22 @@ from .data import PhoneDevice
 
 def phone_device_info(device: PhoneDevice) -> DeviceInfo:
     """Device registry info for a paired phone."""
+    software = ", ".join(
+        part
+        for part in (
+            device.os_version,
+            f"Callback {device.app_version}" if device.app_version else None,
+        )
+        if part
+    )
     return DeviceInfo(
         identifiers={(DOMAIN, device.device_id)},
         name=device.name,
-        manufacturer=(
-            "Apple" if device.platform in ("ios", "macos", "visionos") else None
-        ),
+        manufacturer=device.manufacturer
+        or ("Apple" if device.platform in ("ios", "macos", "visionos") else None),
         model=device.model,
-        sw_version=device.app_version,
+        model_id=device.model_id,
+        sw_version=software or None,
     )
 
 

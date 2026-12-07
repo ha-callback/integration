@@ -37,6 +37,8 @@ AUDIO_CHUNK_BYTES: Final = 3200  # 100 ms
 APP_URL_SCHEME: Final = "hacallback"
 
 SIGNAL_DEVICE_ADDED: Final = f"{DOMAIN}_device_added"
+# Formatted with the device id: registration details or last call changed.
+SIGNAL_DEVICE_UPDATED: Final = f"{DOMAIN}_device_updated_{{}}"
 SIGNAL_PAIRING_UPDATED: Final = f"{DOMAIN}_pairing_updated"
 
 URL_PAIR: Final = "/api/callback/pair"

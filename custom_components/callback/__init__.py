@@ -11,13 +11,16 @@ from .apns import APNsClient
 from .const import CONF_BUNDLE_ID, CONF_KEY_ID, CONF_PRIVATE_KEY, CONF_TEAM_ID, DOMAIN
 from .data import CallbackConfigEntry, CallbackData, DeviceStore, PairingManager
 from .http import async_register_views
+from .status import RelayMonitor
 from .services import async_register_services
 
 PLATFORMS = [
     Platform.ASSIST_SATELLITE,
+    Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.IMAGE,
     Platform.SELECT,
+    Platform.SENSOR,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -49,6 +52,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> 
         devices=devices,
         pairing=PairingManager(hass),
     )
+    entry.runtime_data.relays = RelayMonitor(hass, entry)
+    # Not async_config_entry_first_refresh: an unreachable relay must not
+    # stop the integration from loading.
+    await entry.runtime_data.relays.async_refresh()
 
     # Drop registry devices whose phone was removed while we were not running.
     dev_reg = dr.async_get(hass)

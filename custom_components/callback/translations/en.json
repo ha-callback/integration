@@ -53,6 +53,22 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "push_relay": {
+        "name": "Push relay",
+        "state_attributes": {
+          "relays": {
+            "name": "Relays"
+          },
+          "error": {
+            "name": "Error"
+          },
+          "checked_at": {
+            "name": "Checked at"
+          }
+        }
+      }
+    },
     "button": {
       "new_pairing_code": {
         "name": "New pairing code"
@@ -79,6 +95,68 @@
           "default": "Default",
           "aggressive": "Aggressive",
           "relaxed": "Relaxed"
+        }
+      }
+    },
+    "sensor": {
+      "push": {
+        "name": "Push",
+        "state": {
+          "relay": "Push relay",
+          "direct": "Direct (own APNs key)",
+          "none": "No push token"
+        },
+        "state_attributes": {
+          "relay": {
+            "name": "Relay"
+          },
+          "apns_environment": {
+            "name": "APNs environment"
+          },
+          "registered_at": {
+            "name": "Last registered"
+          },
+          "token_provided": {
+            "name": "Token provided"
+          }
+        }
+      },
+      "last_call": {
+        "name": "Last call",
+        "state_attributes": {
+          "result": {
+            "name": "Result",
+            "state": {
+              "done": "Completed",
+              "remote_hangup": "Hung up on the phone",
+              "declined": "Declined",
+              "missed": "Missed",
+              "busy": "Busy",
+              "no_answer": "Not answered",
+              "answered_elsewhere": "Answered on another phone",
+              "push_failed": "Could not ring",
+              "unavailable": "Integration unavailable",
+              "ended": "Ended"
+            }
+          }
+        }
+      },
+      "push_mode": {
+        "name": "Push mode",
+        "state": {
+          "app_store": "App Store app (push relay)",
+          "own_build": "Own build (your APNs key)"
+        },
+        "state_attributes": {
+          "team_id": {
+            "name": "Team ID"
+          },
+          "key_id": {
+            "name": "Key ID"
+          },
+          "bundle_id": {
+            "name": "Bundle ID"
+          }
         }
       }
     }

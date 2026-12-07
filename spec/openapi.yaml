@@ -216,8 +216,22 @@ components:
             Informational, except that `macos` with a `voip_token` (direct
             mode) is rung with a time-sensitive alert push instead of a VoIP
             push, because native macOS has no CallKit.
-        model: { type: string }
-        app_version: { type: string }
+        manufacturer: { type: string, maxLength: 100, examples: [Apple, Google] }
+        model:
+          type: string
+          maxLength: 100
+          description: Readable device type or model.
+          examples: [iPhone, iPad, Mac, Apple Vision Pro, Google Pixel 8]
+        model_id:
+          type: string
+          maxLength: 100
+          description: Hardware identifier.
+          examples: ["iPhone16,1", "Mac15,6", "RealityDevice14,1", "shiba"]
+        os_version:
+          type: string
+          maxLength: 100
+          examples: ["iOS 26.1", "iPadOS 26.1", "macOS 26.1", "visionOS 26.1", "Android 16"]
+        app_version: { type: string, maxLength: 100 }
         voip_token:
           type: [string, "null"]
           pattern: "^[0-9a-fA-F]+$"

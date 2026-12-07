@@ -243,13 +243,16 @@ async def test_answers_from_the_ui(hass: HomeAssistant, phone) -> None:
                 {"delay": {"milliseconds": 10}},
                 {"action": "test.record", "data": {"step": 2}},
             ],
+            "response_after": "Done, {{ answer.id }}.",
         },
         {"sentences": ["no"], "response": "OK, leaving them on.", "action": []},
     ]
     result, log, spoken = await _ask(hass, client, access, ["turn them off"], answers=answers)
 
     assert result["id"] == "yes"  # from the first sentence
-    assert spoken == [QUESTION, 'I heard "turn them off".']  # blank response: confirm
+    # Blank response: confirm what was heard; then the actions, then the after.
+    assert spoken == [QUESTION, 'I heard "turn them off".', "Done, yes."]
+    assert result["response_after"] == "Done, yes."
     assert [c.data["step"] for c in recorded] == [1, 2]
     assert recorded[0].data["answer"] == "yes"
 

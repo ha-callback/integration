@@ -205,6 +205,8 @@ Add answers with **Add** under **Answers**. Each answer opens a form:
 - **Actions**: the standard action editor: as many steps as you like, with
   delays, conditions and so on. They run after the response. Variables:
   `answer.id`, `answer.sentence`, `answer.slots`, `question`.
+- **Response after actions**: said once the actions have finished, e.g.
+  "Done, they're off." (templates work, so it can report the new state).
 - **ID** (optional): what the response variable reports as `id`. It defaults
   to the first sentence without optional words (`yes`).
 
@@ -233,12 +235,13 @@ In YAML:
           - action: notify.notify
             data:
               message: Bedroom 3 downlights turned off.
+        response_after: Done, they're off.
       - sentences: ["no", "leave [it|them] on"]
         response: OK, I'll leave them on.
 ```
 
-The response also reports `handled_by` (`answer` or none) and the `response`
-that was said. Full example:
+The response also reports `handled_by` (`answer` or none) and what was said
+(`response`, `response_after`). Full example:
 [`examples/lights_left_on.yaml`](examples/lights_left_on.yaml).
 
 (Older YAML still works: answers with an `id`, plus `entities` and

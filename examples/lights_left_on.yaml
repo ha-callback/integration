@@ -24,6 +24,7 @@ actions:
             - action: notify.notify
               data:
                 message: Bedroom 3 downlights turned off.
+          response_after: Done, they're off.
         - sentences: ["no", "leave [it|them] on"]
           response: OK, I'll leave them on.
     response_variable: reply

@@ -144,6 +144,8 @@ ANSWER_SCHEMA = vol.All(
             vol.Optional("response"): cv.template,
             # Run after the response: a sequence of actions, as in a script.
             vol.Optional("action"): cv.SCRIPT_SCHEMA,
+            # Said after the actions have run (template).
+            vol.Optional("response_after"): cv.template,
         }
     ),
     _answer_id,
@@ -466,6 +468,13 @@ async def async_question_dialogue(
             outcome["handled_by"] = "answer"
             if actions := answer.get("action"):
                 await _async_run_actions(hass, call, actions, variables, result.id)
+            if (
+                (template := answer.get("response_after")) is not None
+                and sat.in_call
+                and (after := template.async_render(variables, parse_result=False))
+            ):
+                outcome["response_after"] = after
+                await _async_say(sat, after)
             return outcome
 
         if answers and data["fallback_to_assistant"] and result.sentence:

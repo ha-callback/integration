@@ -304,6 +304,10 @@
           "name": "Actions",
           "description": "Run after the response. As many as you like, including delays and conditions. Variables: answer.id, answer.sentence, answer.slots, question."
         },
+        "response_after": {
+          "name": "Response after actions",
+          "description": "Said once the actions have finished, e.g. \"Done, they're off.\" Templates work, so it can report a new state."
+        },
         "id": {
           "name": "ID",
           "description": "Returned in the response variable as id. Defaults to the first sentence without optional words (\"yes\")."

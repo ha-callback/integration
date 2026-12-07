@@ -42,6 +42,7 @@ ask_question:
             - action: light.turn_off
               target:
                 entity_id: light.bedroom
+          response_after: "Done, they're off."
         - sentences: ["no", "leave [it|them] on"]
           response: "OK, leaving them on."
       selector:
@@ -62,6 +63,9 @@ ask_question:
             action:
               selector:
                 action:
+            response_after:
+              selector:
+                text:
             id:
               selector:
                 text:

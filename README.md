@@ -235,3 +235,7 @@ releases. Tag them `vX.Y.Z` to match `manifest.json`.
 - If a phone can't connect while ringing (no network), it rings until its
   own ring timeout even when another phone has answered.
 - Non-TTS announcements (a media URL) are downloaded and played by the phone.
+
+## License
+
+[MIT](LICENSE)

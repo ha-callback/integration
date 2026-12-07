@@ -23,6 +23,8 @@ CONF_GREETING: Final = "greeting"
 
 DEFAULT_RING_TIMEOUT: Final = 30
 DEFAULT_LINGER: Final = 6
+# Pause before hanging up when nothing follows (seconds), e.g. the test call.
+HANGUP_DELAY: Final = 0.3
 DEFAULT_CALLER_NAME: Final = "Home Assistant"
 DEFAULT_BARGE_IN: Final = True
 DEFAULT_BARGE_IN_SENSITIVITY: Final = 2

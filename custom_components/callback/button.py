@@ -90,3 +90,5 @@ class TestCallButton(CallbackEntity, ButtonEntity):
             message="This is a test call from Home Assistant. Goodbye.",
             preannounce=False,
         )
+        # Nothing follows a test call: end it shortly after "Goodbye".
+        satellite.hang_up_soon()

@@ -714,3 +714,50 @@ async def test_options_flow(hass: HomeAssistant, setup) -> None:
     assert setup.options["greeting"] == ""  # emptied: no greeting
     assert setup.options["barge_in"] is False
     assert setup.options["listen_tone"] == "never"
+
+
+async def test_test_call_hangs_up_without_lingering(
+    hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
+) -> None:
+    """The test call ends right after its message, not after the linger time."""
+    entry = setup
+    client = await hass_client_no_auth()
+    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "linger": 600}
+    )
+    await hass.async_block_till_done()
+
+    log: list = []
+    phone_tasks: list = []
+
+    async def fake_push(self, token, payload, *, sandbox):
+        phone_tasks.append(
+            hass.async_create_task(_phone(client, access, payload["call_id"], log))
+        )
+
+    with (
+        patch(
+            "custom_components.callback.apns.APNsClient.async_send_voip", fake_push
+        ),
+        patch.object(
+            CallbackSatellite, "_resolve_announcement_media_id", fake_resolve
+        ),
+        patch(
+            "homeassistant.components.tts.async_get_stream",
+            return_value=FakeStream(),
+        ),
+    ):
+        await hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": "button.test_iphone_test_call"},
+            blocking=True,
+        )
+        # With a 600 s linger, only an immediate hangup ends the phone's side.
+        await asyncio.wait_for(asyncio.gather(*phone_tasks), 5)
+
+    assert "audio_end" in log
+    assert log[-1] == "hangup"
+    await hass.async_block_till_done()
+    assert hass.states.get(SATELLITE).attributes["in_call"] is False

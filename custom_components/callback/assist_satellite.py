@@ -59,6 +59,7 @@ from .const import (
     DEFAULT_LISTEN_TONE,
     DEFAULT_RING_TIMEOUT,
     DOMAIN,
+    HANGUP_DELAY,
     SIGNAL_DEVICE_ADDED,
 )
 from .data import CallbackConfigEntry, PhoneDevice
@@ -309,6 +310,17 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         self._call_holds = max(0, self._call_holds - 1)
         if not self._call_holds and self._call is not None and self._call.active:
             self._linger(self._call)
+
+    @callback
+    def hang_up_soon(self, delay: float = HANGUP_DELAY) -> None:
+        """Hang up after a short pause instead of after the linger time.
+
+        For callers that know nothing will follow, such as the test call.
+        The pause keeps the last word from being cut off.
+        """
+        if self._call_holds or self._call is None or not self._call.active:
+            return
+        self._call.schedule_hangup(delay)
 
     async def async_announce(self, announcement: AssistSatelliteAnnouncement) -> None:
         """Call the phone and play the announcement."""

@@ -11,16 +11,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
 
-  hacs:
+  marketplace:
+    # Marketplace (Home Assistant's built-in successor to HACS) still uses the
+    # HACS catalog (hacs/default) and these checks.
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main
         with:
           category: integration
-          # TODO before submitting to the HACS default list: add repository
-          # topics (home-assistant, hacs, integration) and a brand entry in
-          # home-assistant/brands, then remove this line.
-          ignore: brands topics
+          # TODO before submitting to the Marketplace catalog (hacs/default):
+          # set the GitHub repository description and topics (home-assistant,
+          # hacs, integration), add a brand entry in home-assistant/brands,
+          # then remove this line.
+          ignore: brands description topics
 
   tests:
     runs-on: ubuntu-latest

@@ -7,7 +7,8 @@ own speech-to-text.
 > "Nobody is home and the living room AC is still on. Should I turn it off?"
 > "Yes please." → AC off.
 
-This repository is the **Home Assistant integration** (install with HACS) and
+This repository is the **Home Assistant integration** (install it from Home
+Assistant's Marketplace) and
 the **protocol specification**. The other parts live in their own repositories:
 
 | Repository | What it is |
@@ -40,8 +41,11 @@ automation ──► callback.ask_question ──► Callback integration
 
 ## Install
 
-1. HACS → ⋮ → Custom repositories → add this repository as an *Integration*,
-   then install **Callback** and restart Home Assistant.
+1. Open **Marketplace** in Home Assistant's sidebar and add
+   `https://github.com/ha-callback/integration` as a custom repository of type
+   *Integration*. Marketplace asks you to connect GitHub the first time you add
+   a repository that isn't in its catalog; the connection is read-only. Then
+   install **Callback** and restart Home Assistant.
    (Manual: copy `custom_components/callback` into `config/custom_components/`.)
 2. Settings → Devices & services → Add integration → **Callback**:
    - **The Callback app from the App Store / Play Store**: nothing to enter.
@@ -227,8 +231,10 @@ The tests pair a phone by QR code, register phones, ring one / several / all
 of them against simulated apps over the real WebSocket, and check the
 contract with the specs. APNs, the relay and the speech engines are stubbed.
 
-Releases: HACS takes the integration's version from this repository's GitHub
-releases. Tag them `vX.Y.Z` to match `manifest.json`.
+Releases: Marketplace takes the integration's version from this repository's
+GitHub releases; without a release it installs the latest commit on `main`.
+Tag releases `vX.Y.Z` to match `manifest.json`. `hacs.json` keeps its name:
+Marketplace reads it (minimum Home Assistant version, display name).
 
 ## Limits
 

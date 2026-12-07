@@ -3,8 +3,6 @@ announce:
     entity:
       integration: callback
       domain: assist_satellite
-    device:
-      integration: callback
   fields:
     message:
       required: true
@@ -29,8 +27,6 @@ ask_question:
     entity:
       integration: callback
       domain: assist_satellite
-    device:
-      integration: callback
   fields:
     question:
       required: true
@@ -63,8 +59,6 @@ start_conversation:
     entity:
       integration: callback
       domain: assist_satellite
-    device:
-      integration: callback
   fields:
     start_message:
       required: true

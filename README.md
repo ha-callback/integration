@@ -189,10 +189,13 @@ timeout runs out.
 `callback.ask_question` can handle the answer itself, on the same call: give an
 answer a `response` (said back, can be a template) and an `action` (run
 afterwards). With no `response`, it confirms what it heard ("I heard
-\"yes please\"."). Silence gets "Sorry, I didn't catch that" and the question
-once more. Answers that match none of your sentences, e.g. "dim them to 20%",
-go to the phone's assistant together with the question and the `entities`
-you list, so it knows what "them" is.
+\"yes please\"."). When it doesn't understand (silence, or words matching no
+answer) it says "Sorry, I didn't get that." and asks again, then "I still
+didn't get that. You can say 'yes' or 'no'." (the first sentence of each
+answer, without optional parts), then gives up. With
+`fallback_to_assistant: true`, words that match none of your answers, e.g.
+"dim them to 20%", go to the phone's assistant instead, together with the
+question and the `entities` you list, so it knows what "them" is.
 
 ```yaml
 - action: callback.ask_question
@@ -216,8 +219,8 @@ you list, so it knows what "them" is.
 ```
 
 The response also reports `handled_by` (`answer`, `assistant` or none) and
-the `response` that was said. Turn parts off with `confirm`, `retry` and
-`fallback_to_assistant` (all on by default). Full example:
+the `response` that was said. `confirm` and `retry` are on by default,
+`fallback_to_assistant` is off. Full example:
 [`examples/lights_left_on.yaml`](examples/lights_left_on.yaml).
 
 ## Let the AI handle the answer

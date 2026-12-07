@@ -231,11 +231,11 @@
         },
         "retry": {
           "name": "Ask again",
-          "description": "After no answer (or an unclear one, without the assistant fallback), apologise and ask once more."
+          "description": "When the answer isn't understood: \"Sorry, I didn't get that\" and the question again, then \"I still didn't get that. You can say 'yes' or 'no'\" (from the first sentence of each answer), then give up."
         },
         "fallback_to_assistant": {
           "name": "Hand other answers to the assistant",
-          "description": "Answers that match none of the sentences go to the phone's assistant, which can act on them, e.g. \"dim them to 20%\"."
+          "description": "Answers that are said but match none of the sentences go to the phone's assistant (with the question and entities as context) instead of asking again, e.g. \"dim them to 20%\"."
         }
       }
     },

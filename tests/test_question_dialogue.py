@@ -138,7 +138,9 @@ async def test_other_answer_goes_to_assistant(hass: HomeAssistant, phone) -> Non
         )
 
     with patch("custom_components.callback.services.conversation.async_converse", converse):
-        result, log, spoken = await _ask(hass, client, access, ["dim them to 20 percent"])
+        result, log, spoken = await _ask(
+            hass, client, access, ["dim them to 20 percent"], fallback_to_assistant=True
+        )
 
     assert result["id"] is None
     assert result["handled_by"] == "assistant"
@@ -156,18 +158,74 @@ async def test_silence_asks_again(hass: HomeAssistant, phone) -> None:
     result, log, spoken = await _ask(hass, client, access, ["", "leave them on"])
 
     assert result["id"] == "no"
-    assert spoken == [QUESTION, f"Sorry, I didn't catch that. {QUESTION}", "OK, leaving them on."]
+    assert spoken == [QUESTION, f"Sorry, I didn't get that. {QUESTION}", "OK, leaving them on."]
     assert log.count("listen") == 2
     assert recorded == []
 
 
 async def test_no_answer_at_all(hass: HomeAssistant, phone) -> None:
-    """Silence twice: say so, and report it instead of failing silently."""
+    """Silence three times: ask again, list the answers, then give up."""
     client, access, recorded = phone
-    result, log, spoken = await _ask(hass, client, access, ["", ""])
+    result, log, spoken = await _ask(hass, client, access, ["", "", ""])
 
     assert result["id"] is None
     assert result["handled_by"] is None
     assert "error" in result
-    assert spoken[-1] == "Sorry, I didn't get an answer."
+    assert spoken == [
+        QUESTION,
+        f"Sorry, I didn't get that. {QUESTION}",
+        "I still didn't get that. You can say 'yes' or 'no'.",
+        "Sorry, I didn't get an answer.",
+    ]
+    assert log.count("listen") == 3
     assert log[-1] == "hangup"
+
+
+async def test_unclear_answers_get_hints(hass: HomeAssistant, phone) -> None:
+    """Unclear twice, then 'no': apologise, list the answers, then handle it."""
+    client, access, recorded = phone
+    result, log, spoken = await _ask(
+        hass, client, access, ["mumble", "the weather is nice", "leave them on"]
+    )
+
+    assert result["id"] == "no"
+    assert result["handled_by"] == "answer"
+    assert spoken == [
+        QUESTION,
+        f"Sorry, I didn't get that. {QUESTION}",
+        "I still didn't get that. You can say 'yes' or 'no'.",
+        "OK, leaving them on.",
+    ]
+    assert recorded == []
+
+
+async def test_unclear_to_the_end(hass: HomeAssistant, phone) -> None:
+    """Never understood: report the last words heard."""
+    client, access, recorded = phone
+    result, log, spoken = await _ask(hass, client, access, ["mumble", "hmm", "what"])
+
+    assert result["id"] is None
+    assert result["sentence"] == "what"
+    assert result["error"] == "Answer not understood"
+    assert spoken[-1] == "Sorry, I didn't get an answer."
+
+
+def test_plain_sentence_and_hints() -> None:
+    """Hints use the first sentence of each answer, without optional parts."""
+    from custom_components.callback.services import answer_hints, plain_sentence
+
+    assert plain_sentence("yes [please]") == "yes"
+    assert plain_sentence("(turn | switch) [it|them] off") == "turn off"
+    assert plain_sentence("[please] set it to {level}") == "set it to ..."
+    assert plain_sentence("[(yes|yeah) ] ok") == "ok"
+    assert answer_hints(ANSWERS) == "'yes' or 'no'"
+    assert (
+        answer_hints(
+            [
+                {"id": "a", "sentences": ["warmer [please]"]},
+                {"id": "b", "sentences": ["(cooler|colder)"]},
+                {"id": "c", "sentences": ["leave it"]},
+            ]
+        )
+        == "'warmer', 'cooler' or 'leave it'"
+    )

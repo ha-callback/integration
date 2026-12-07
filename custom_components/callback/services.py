@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -85,15 +86,54 @@ ASK_QUESTION_SCHEMA = vol.Schema(
         vol.Optional("entities"): cv.entity_ids,
         # Say what was heard when the matched answer has no response.
         vol.Optional("confirm", default=True): cv.boolean,
-        # Ask once more after silence (or an unclear answer, without fallback).
+        # Not understood: apologise and ask again, then list what to say.
         vol.Optional("retry", default=True): cv.boolean,
-        # Answers that match none of the sentences go to the phone's assistant.
-        vol.Optional("fallback_to_assistant", default=True): cv.boolean,
+        # Said answers that match none of the sentences go to the phone's
+        # assistant (instead of asking again).
+        vol.Optional("fallback_to_assistant", default=False): cv.boolean,
     }
 )
 
-SORRY_RETRY = "Sorry, I didn't catch that."
+SORRY_RETRY = "Sorry, I didn't get that."
+SORRY_STILL = "I still didn't get that."
 SORRY_GIVE_UP = "Sorry, I didn't get an answer."
+# Ask, apologise and ask again, then list the possible answers.
+MAX_ATTEMPTS = 3
+
+
+def plain_sentence(template: str) -> str:
+    """A sentence template as something to say: "yes [please]" -> "yes".
+
+    Optional parts are dropped, the first of each set of alternatives is
+    used ("(turn | switch) it off" -> "turn it off").
+    """
+    text = template
+    previous = None
+    while previous != text:  # innermost optional parts first
+        previous = text
+        text = re.sub(r"\[[^\[\]]*\]", "", text)
+    previous = None
+    while previous != text:  # innermost alternatives first
+        previous = text
+        text = re.sub(r"\(([^()|]*)(?:\|[^()]*)?\)", r"\1", text)
+    text = re.sub(r"\{[^}]*\}", "...", text)  # slot lists
+    return " ".join(text.split())
+
+
+def answer_hints(answers: list[dict[str, Any]]) -> str:
+    """E.g. "'yes' or 'no'", from the first sentence of each answer."""
+    phrases: list[str] = []
+    for answer in answers:
+        if (
+            answer["sentences"]
+            and (phrase := plain_sentence(answer["sentences"][0]))
+            and phrase not in phrases
+        ):
+            phrases.append(phrase)
+    quoted = [f"'{phrase}'" for phrase in phrases]
+    if len(quoted) <= 1:
+        return "".join(quoted)
+    return f"{', '.join(quoted[:-1])} or {quoted[-1]}"
 
 START_CONVERSATION_SCHEMA = vol.Schema(
     {
@@ -308,8 +348,9 @@ async def async_question_dialogue(
 ) -> dict[str, Any]:
     """Ask, then confirm and act on the answer, all on the same call.
 
-    1. Ask; after silence (or an unclear answer when there's no assistant
-       fallback) apologise and ask once more.
+    1. Ask. Not understood (silence, or words matching no answer): "Sorry, I
+       didn't get that." and the question again; then "I still didn't get
+       that. You can say 'yes' or 'no'."; then give up.
     2. A matched answer: say its response (or what was heard), then run its
        action.
     3. Anything else: hand the words to the phone's assistant, with the
@@ -320,7 +361,16 @@ async def async_question_dialogue(
     by_id = {answer["id"]: answer for answer in answers}
     question: str = data["question"]
     entity_ids: list[str] = data.get("entities", [])
-    attempts = 2 if data["retry"] else 1
+    attempts = MAX_ATTEMPTS if data["retry"] else 1
+    hints = answer_hints(answers)
+
+    def prompt(attempt: int) -> str:
+        if attempt == 0:
+            return question
+        if attempt == 1 or not hints:
+            return f"{SORRY_RETRY if attempt == 1 else SORRY_STILL} {question}"
+        return f"{SORRY_STILL} You can say {hints}."
+
     outcome: dict[str, Any] = {
         **_answer(None),
         "handled_by": None,
@@ -330,11 +380,12 @@ async def async_question_dialogue(
     sat.hold_call()
     try:
         result: AssistSatelliteAnswer | None = None
+        unclear: AssistSatelliteAnswer | None = None  # last words not understood
+        last_error: str | None = None
         for attempt in range(attempts):
-            last = attempt == attempts - 1
             try:
                 result = await sat.async_internal_ask_question(
-                    question=question if attempt == 0 else f"{SORRY_RETRY} {question}",
+                    question=prompt(attempt),
                     preannounce=data["preannounce"] if attempt == 0 else False,
                     answers=[
                         {"id": a["id"], "sentences": a["sentences"]} for a in answers
@@ -342,22 +393,24 @@ async def async_question_dialogue(
                     or None,
                 )
             except HomeAssistantError as err:
-                # Nothing was said. Ask again while the call is still up.
+                # Nothing was said (or the call ended).
                 if attempt == 0 and not sat.in_call:
                     raise
-                if last or not sat.in_call:
-                    outcome["error"] = str(err)
-                    result = None
+                last_error = str(err)
+                result = None
+                if not sat.in_call:
                     break
                 continue
             if result.id is not None or not answers:
-                break  # matched (or an open question: any words will do)
-            if data["fallback_to_assistant"]:
+                break  # understood (or an open question: any words will do)
+            if data["fallback_to_assistant"] and result.sentence:
                 break  # the assistant handles it below
-            if last:
-                break
+            unclear, result = result, None  # not understood: ask again
 
         if result is None:
+            if unclear is not None:
+                outcome.update(_answer(unclear))
+            outcome["error"] = last_error if unclear is None else "Answer not understood"
             if sat.in_call:
                 await _async_say(sat, SORRY_GIVE_UP)
             return outcome

@@ -61,7 +61,7 @@ ask_question:
       selector:
         boolean:
     fallback_to_assistant:
-      default: true
+      default: false
       selector:
         boolean:
     mode:

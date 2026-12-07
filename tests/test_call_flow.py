@@ -572,3 +572,40 @@ async def test_oauth_redirect(hass: HomeAssistant, setup, hass_client_no_auth) -
                 request_scheme="http",
                 request_netloc=local.split("//")[1],
             )
+
+
+class FailingStream:
+    """A TTS stream whose engine returns no audio (like the cloud error)."""
+
+    extension = "wav"
+
+    async def async_stream_result(self):
+        raise HomeAssistantError('No text-to-speech audio from Home Assistant Link for "hi".')
+        yield b""  # pragma: no cover
+
+
+async def test_tts_failure_does_not_ring(
+    hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
+) -> None:
+    """Speech is made before ringing; if TTS fails the phone is not called."""
+    client = await hass_client_no_auth()
+    await _pair_and_register(hass, setup, hass_admin_user, client)
+    pushes: list = []
+
+    async def fake_push(self, token, payload, *, sandbox):
+        pushes.append(payload)
+
+    with (
+        patch("custom_components.callback.apns.APNsClient.async_send_voip", fake_push),
+        patch.object(CallbackSatellite, "_resolve_announcement_media_id", fake_resolve),
+        patch("homeassistant.components.tts.async_get_stream", return_value=FailingStream()),
+        pytest.raises(HomeAssistantError, match="The phone was not called"),
+    ):
+        await hass.services.async_call(
+            "assist_satellite",
+            "announce",
+            {"entity_id": SATELLITE, "message": "hi"},
+            blocking=True,
+        )
+    assert pushes == []
+    assert not setup.runtime_data.calls

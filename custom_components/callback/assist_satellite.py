@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import dataclass
 import io
 import logging
 from typing import Any
@@ -18,7 +19,11 @@ import uuid
 import wave
 
 from homeassistant.components import tts
-from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
+from homeassistant.components.assist_pipeline import (
+    PipelineEvent,
+    PipelineEventType,
+    async_get_pipeline,
+)
 from homeassistant.components.assist_satellite import (
     AssistSatelliteAnnouncement,
     AssistSatelliteConfiguration,
@@ -56,6 +61,41 @@ _LOGGER = logging.getLogger(__name__)
 
 # Most turns we allow in one start_conversation call, as a safety net.
 MAX_TURNS = 10
+
+
+@dataclass
+class PreparedAudio:
+    """An announcement, synthesized and decoded before the phone rings."""
+
+    message: str
+    preannounce: bool
+    pcm: bytes | None = None
+    rate: int = 0
+    width: int = 2
+    channels: int = 1
+    url: str | None = None  # media that isn't TTS; the phone fetches it
+
+
+async def async_decode_tts(stream: tts.ResultStream) -> tuple[bytes, int, int, int]:
+    """Run TTS and return (pcm, rate, width, channels). Raises HomeAssistantError."""
+    data = b"".join([chunk async for chunk in stream.async_stream_result()])
+    if not data:
+        raise HomeAssistantError("the TTS engine returned no audio")
+    if stream.extension != "wav":
+        raise HomeAssistantError(f"TTS returned {stream.extension} audio, expected wav")
+    try:
+        with io.BytesIO(data) as wav_io, wave.open(wav_io, "rb") as wav_file:
+            rate = wav_file.getframerate()
+            width = wav_file.getsampwidth()
+            channels = wav_file.getnchannels()
+            pcm = wav_file.readframes(wav_file.getnframes())
+    except (wave.Error, EOFError) as err:
+        raise HomeAssistantError(f"TTS returned invalid WAV audio: {err}") from err
+    if width != 2:
+        raise HomeAssistantError(f"TTS audio must be 16-bit, got {width * 8}-bit")
+    if not pcm:
+        raise HomeAssistantError("the TTS engine returned no audio")
+    return pcm, rate, width, channels
 
 
 async def async_setup_entry(
@@ -240,9 +280,11 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
     async def async_announce(self, announcement: AssistSatelliteAnnouncement) -> None:
         """Call the phone and play the announcement."""
         await self._async_cancel_conversation()
+        # Synthesize first: a TTS failure must not become a silent call.
+        prepared = await self._async_prepare(announcement)
         call = await self._async_get_call()
         try:
-            await self._async_play_announcement(call, announcement)
+            await self._async_play_prepared(call, prepared)
         finally:
             self._linger(call)
 
@@ -255,9 +297,11 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         then waits for the speech-to-text result of the next pipeline run.
         """
         await self._async_cancel_conversation()
+        # Synthesize first: a TTS failure must not become a silent call.
+        prepared = await self._async_prepare(start_announcement)
         call = await self._async_get_call()
         try:
-            await self._async_play_announcement(call, start_announcement)
+            await self._async_play_prepared(call, prepared)
         except Exception:
             self._linger(call)
             raise
@@ -268,34 +312,60 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
             f"{self.entity_id} conversation",
         )
 
-    async def _async_play_announcement(
-        self, call: CallSession, announcement: AssistSatelliteAnnouncement
-    ) -> None:
-        if announcement.preannounce_media_id:
-            await call.async_play_tone("preannounce")
-        call.send_transcript("assistant", announcement.message)
+    async def _async_prepare(
+        self, announcement: AssistSatelliteAnnouncement
+    ) -> PreparedAudio:
+        """Synthesize and decode the announcement (before ringing)."""
+        prepared = PreparedAudio(
+            message=announcement.message,
+            preannounce=bool(announcement.preannounce_media_id),
+        )
         if announcement.tts_token and (
             stream := tts.async_get_stream(self.hass, announcement.tts_token)
         ):
-            await self._async_play_tts(call, stream)
+            try:
+                (
+                    prepared.pcm,
+                    prepared.rate,
+                    prepared.width,
+                    prepared.channels,
+                ) = await async_decode_tts(stream)
+            except HomeAssistantError as err:
+                raise HomeAssistantError(self._tts_failure_message(err)) from err
         elif announcement.media_id:
-            await call.async_play_url(announcement.media_id)
+            prepared.url = announcement.media_id
+        return prepared
+
+    def _tts_failure_message(self, err: Exception) -> str:
+        try:
+            pipeline = async_get_pipeline(self.hass, self._resolve_pipeline())
+            source = f"{pipeline.tts_engine} (assistant \u201c{pipeline.name}\u201d)"
+        except Exception:  # noqa: BLE001 - only used to enrich the message
+            source = "the text-to-speech engine"
+        return (
+            f"Couldn't create the speech for {self._device.name} with {source}: "
+            f"{err}. The phone was not called. Check that engine under Settings > "
+            "Voice assistants, or pick another assistant in the phone's "
+            "\u201cAssistant\u201d setting on its device page."
+        )
+
+    async def _async_play_prepared(
+        self, call: CallSession, prepared: PreparedAudio
+    ) -> None:
+        if prepared.preannounce:
+            await call.async_play_tone("preannounce")
+        call.send_transcript("assistant", prepared.message)
+        if prepared.pcm is not None:
+            await call.async_play_pcm(
+                prepared.pcm, prepared.rate, prepared.width, prepared.channels
+            )
+        elif prepared.url:
+            await call.async_play_url(prepared.url)
 
     async def _async_play_tts(
         self, call: CallSession, stream: tts.ResultStream
     ) -> None:
-        data = b"".join([chunk async for chunk in stream.async_stream_result()])
-        if stream.extension != "wav":
-            raise HomeAssistantError(
-                f"TTS returned {stream.extension} audio, expected wav"
-            )
-        with io.BytesIO(data) as wav_io, wave.open(wav_io, "rb") as wav_file:
-            rate = wav_file.getframerate()
-            width = wav_file.getsampwidth()
-            channels = wav_file.getnchannels()
-            pcm = wav_file.readframes(wav_file.getnframes())
-        if width != 2:
-            raise HomeAssistantError(f"TTS audio must be 16-bit, got {width * 8}-bit")
+        pcm, rate, width, channels = await async_decode_tts(stream)
         await call.async_play_pcm(pcm, rate, width, channels)
 
     async def _async_conversation(self, call: CallSession, single_turn: bool) -> None:

@@ -24,6 +24,13 @@ async def async_ring(
     """Send the VoIP push that makes the phone ring. Raises APNsError."""
     if device.push_url and device.relay_token:
         await _async_ring_via_relay(hass, device, payload)
+    elif data.apns is None and data.fcm is None:
+        # Set up for a relay, but the phone still has its direct push token
+        # (for example, right after switching from own keys to a relay).
+        raise HomeAssistantError(
+            f"{device.name} hasn't registered with the push relay yet. Open the "
+            "Callback app on it"
+        )
     elif device.platform == "android" and device.fcm_token:
         if data.fcm is None:
             raise HomeAssistantError(

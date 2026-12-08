@@ -32,6 +32,13 @@
         }
       },
       "reconfigure": {
+        "title": "How should phones be rung?",
+        "menu_options": {
+          "reconfigure_keys": "Directly, with my own Apple APNs key or Firebase service account (self-built app)",
+          "reconfigure_relay": "Through a push relay (App Store app, or a relay you run yourself)"
+        }
+      },
+      "reconfigure_keys": {
         "title": "Keys for a self-built app",
         "description": "Fill in Apple, Android or both, for the phones you use.",
         "sections": {
@@ -53,6 +60,16 @@
             }
           }
         }
+      },
+      "reconfigure_relay": {
+        "title": "Push relay",
+        "description": "Your saved keys are removed and your phones stay paired. Open the Callback app on each phone afterwards so it registers with the relay; until then it can't be rung.",
+        "data": {
+          "relay_url": "Push relay"
+        },
+        "data_description": {
+          "relay_url": "The relay's full https address, e.g. https://relay.example.com."
+        }
       }
     },
     "error": {
@@ -61,11 +78,13 @@
       "invalid_key_id": "The Key ID has 10 characters.",
       "invalid_bundle_id": "Enter your build's bundle ID.",
       "invalid_service_account": "That is not a Firebase service account. Paste the whole JSON file from Project settings > Service accounts.",
-      "no_keys": "Enter an Apple APNs key, a Firebase service account, or both."
+      "no_keys": "Enter an Apple APNs key, a Firebase service account, or both.",
+      "invalid_relay_url": "Enter the relay's full https address."
     },
     "abort": {
       "single_instance_allowed": "Callback is already set up.",
-      "reconfigure_successful": "The keys were updated."
+      "reconfigure_successful": "The keys were updated.",
+      "switched_to_relay": "Phones are now rung through the push relay. Open the Callback app on each phone so it registers with the relay."
     }
   },
   "options": {

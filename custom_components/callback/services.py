@@ -296,7 +296,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(
-        DOMAIN, "ask_question", ask_question, ASK_QUESTION_SCHEMA, SupportsResponse.ONLY
+        DOMAIN, "ask_question", ask_question, ASK_QUESTION_SCHEMA, SupportsResponse.OPTIONAL
     )
 
 

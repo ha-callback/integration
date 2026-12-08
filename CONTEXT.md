@@ -82,8 +82,10 @@ Needs Home Assistant 2026.12.0+ (`hacs.json`).
 custom_components/callback/
   __init__.py        setup; registers the actions in async_setup
   config_flow.py     setup (App Store relay, or own keys: APNs key and/or Firebase
-                     service account, in two form sections), reconfigure (empty
-                     secrets keep the saved ones), options
+                     service account, in two form sections), reconfigure (a
+                     menu: own keys, where empty secrets keep the saved ones, or
+                     a push relay, which clears the keys, keeps phones and saves
+                     relay_url in the options), options
                      (incl. the push relay address, App Store mode only)
   assist_satellite.py  CallbackSatellite: one assist_satellite entity per phone;
                      announce / ask_question / start_conversation, greeting,
@@ -139,6 +141,12 @@ VAD threshold, ms of speech needed, hold-off after playback starts),
   built-in Assist agent.
 - All of them take any target, or none (= every phone). `mode: first` rings
   all phones and the first to answer wins; `mode: everyone` calls each phone.
+- All three return a response optionally (`SupportsResponse.OPTIONAL`), so
+  `response_variable` can be left out (ask_question needed it until 0.14.1).
+- The target picker (frontend) always has entity, device, area and label
+  sections, but lists only the ones holding a Callback satellite: an area or
+  label shows up once a phone's device is in it. services.yaml also filters
+  devices by `integration: callback`.
 
 ## Develop and test
 
@@ -179,6 +187,10 @@ actions is the frontend's and can't be turned off: no target means all phones.
 - 0.9: greeting at the start of every call.
 - 0.10: interruption sensitivity slider, less sensitive by default.
 - 0.11: ask_question built in the UI; AI version renamed; `response_after`.
+- 0.14: own-build mode sends FCM itself (Firebase service account).
+- 0.14.1: ask_question no longer needs `response_variable`. Reconfigure can
+  switch from own keys to a push relay. Until a phone re-registers with the
+  relay, ringing it says to open the app (push.py).
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

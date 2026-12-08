@@ -134,6 +134,9 @@ async def test_reconfigure_keeps_saved_secrets(hass: HomeAssistant) -> None:
     entry.add_to_hass(hass)
     assert await async_setup_component(hass, "homeassistant", {})
     result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_keys"}
+    )
     apns = {"team_id": "ABCDE12345", "key_id": "KEY1234567", "bundle_id": "a.b.c", "private_key": p8}
     with (
         patch("custom_components.callback.async_setup_entry", return_value=True),

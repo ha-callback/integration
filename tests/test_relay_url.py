@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 
 from custom_components.callback.const import DOMAIN
+from custom_components.callback.data import PhoneDevice
+from custom_components.callback.push import async_ring
 
 from .test_call_flow import _p8
 
@@ -91,3 +97,91 @@ async def test_options_hide_relay_with_own_apns_key(hass: HomeAssistant) -> None
     result = await hass.config_entries.options.async_init(entry.entry_id)
 
     assert "relay_url" not in result["data_schema"].schema
+
+
+async def _switch_to_relay(hass: HomeAssistant, entry, relay_url: str) -> dict[str, Any]:
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_relay"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"relay_url": relay_url}
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_reconfigure_offers_own_keys_or_relay(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+
+    result = await entry.start_reconfigure_flow(hass)
+
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["reconfigure_keys", "reconfigure_relay"]
+
+
+async def test_switching_to_relay_forgets_own_keys(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+
+    result = await _switch_to_relay(hass, entry, RELAY)
+
+    assert result["reason"] == "switched_to_relay"
+    assert entry.data == {}
+
+
+async def test_switching_to_relay_saves_it_with_other_options(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={"caller_name": "House"})
+
+    await _switch_to_relay(hass, entry, f" {RELAY}/ ")
+
+    assert entry.options == {"caller_name": "House", "relay_url": RELAY}
+
+
+async def test_switching_to_relay_tells_phones(hass: HomeAssistant, hass_client) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+
+    await _switch_to_relay(hass, entry, RELAY)
+
+    assert (await _devices(hass_client))["relay_url"] == RELAY
+
+
+async def test_switching_to_relay_keeps_paired_phones(hass: HomeAssistant, hass_admin_user) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+    entry.runtime_data.devices.async_upsert(
+        PhoneDevice(device_id="phone-12345", name="Phone", user_id=hass_admin_user.id)
+    )
+
+    await _switch_to_relay(hass, entry, RELAY)
+
+    assert entry.runtime_data.devices.get("phone-12345") is not None
+
+
+async def test_switching_to_relay_rejects_plain_http(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+
+    result = await _switch_to_relay(hass, entry, "http://relay.example.com")
+
+    assert result["errors"] == {"relay_url": "invalid_relay_url"}
+    assert entry.data == OWN_KEY
+
+
+async def test_switching_to_relay_suggests_the_saved_relay(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data={}, options={"relay_url": RELAY})
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_relay"}
+    )
+
+    [field] = result["data_schema"].schema
+    assert field.description == {"suggested_value": RELAY}
+
+
+async def test_phone_not_yet_on_the_relay_is_told_to_open_the_app(
+    hass: HomeAssistant,
+) -> None:
+    device = PhoneDevice(device_id="phone-12345", name="Phone", user_id="u", voip_token="ab")
+    data = SimpleNamespace(apns=None, fcm=None)
+
+    with pytest.raises(HomeAssistantError, match="registered with the push relay"):
+        await async_ring(hass, data, device, {})

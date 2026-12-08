@@ -341,3 +341,40 @@ async def test_llm_conversation_with_entity_hints(hass: HomeAssistant, phones) -
     assert 'said: "Nobody is home and the living room AC is still on. Should I turn it off?"' in prompt
     assert "- Living room AC (climate.living_room): cool; current_temperature 26, temperature 22" in prompt
     assert "Act on their answer with your tools" in prompt
+
+
+
+async def test_ask_question_without_response_variable(
+    hass: HomeAssistant, phones
+) -> None:
+    """ask_question runs without response_variable; every phone rings."""
+    client, access = phones
+    pushed = []
+    tasks = []
+
+    async def fake_push(self, token, payload, *, sandbox):
+        pushed.append(token)
+        # One phone answers. (Phones answering at the same moment as the
+        # others are cancelled leave aiohttp heartbeat timers behind.)
+        answer = len(pushed) == 1
+        tasks.append(
+            hass.async_create_task(
+                _phone(client, access, payload["call_id"], [], answer=answer, delay=0.05)
+            )
+        )
+
+    p1, p2, p3, p4 = _patches(fake_push)
+    with p1, p2, p3, p4:
+        result = await hass.services.async_call(
+            DOMAIN,
+            "ask_question",
+            {
+                "question": "Turn it off?",
+                "answers": [{"id": "yes", "sentences": ["yes [please] [turn it off]"]}],
+            },
+            blocking=True,
+        )
+        await asyncio.wait_for(asyncio.gather(*tasks), 10)
+    assert result is None
+    assert len(pushed) == 4
+    await hass.async_block_till_done()

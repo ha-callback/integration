@@ -55,6 +55,12 @@ automation ──► callback.ask_question ──► Callback integration
    stays open after the last message so the next action in the same
    automation reuses the call.
 
+To switch later, open ⋯ → **Reconfigure**. You can change your own keys, or
+choose **Through a push relay** and enter the relay's address (for example
+one you [run yourself](https://github.com/ha-callback/relay#deploy)). Switching
+to a relay removes the saved keys and keeps your phones paired; open the
+Callback app on each phone afterwards so it registers with the relay.
+
 ## Pair a phone
 
 In the app, either:
@@ -124,6 +130,10 @@ Every phone gets its own `assist_satellite.<phone>` entity, so the built-in
 actions work on one phone. To call several phones, or all of them, use the
 integration's own actions. They take any target: phones, devices, areas,
 labels, or **no target at all, which means every paired phone**.
+The target picker lists the areas, devices and labels that have a phone in
+them, so to call "everyone in the kitchen", put the phone's device in that
+area (or give it a label) under Settings > Devices & services.
+`response_variable` is optional: leave it out when you don't need the answer.
 
 | Action | Returns |
 | --- | --- |

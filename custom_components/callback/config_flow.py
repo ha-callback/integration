@@ -185,6 +185,15 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Switch between a push relay and the user's own keys, or change them."""
+        return self.async_show_menu(
+            step_id="reconfigure",
+            menu_options=["reconfigure_keys", "reconfigure_relay"],
+        )
+
+    async def async_step_reconfigure_keys(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Add or replace the keys for self-built apps. Secrets left empty
         keep the saved ones."""
         entry = self._get_reconfigure_entry()
@@ -198,8 +207,40 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
             if not errors:
                 return self.async_update_reload_and_abort(entry, data=data)
         return self.async_show_form(
-            step_id="reconfigure",
+            step_id="reconfigure_keys",
             data_schema=_keys_schema(_flatten(user_input or {}) or dict(entry.data)),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_relay(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ring phones through a push relay: forget the saved keys (phones stay
+        paired) and keep the relay's address in the options."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            relay_url = user_input[CONF_RELAY_URL].strip().rstrip("/")
+            if _is_https_url(relay_url):
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data={},
+                    options={**entry.options, CONF_RELAY_URL: relay_url},
+                    reason="switched_to_relay",
+                )
+            errors[CONF_RELAY_URL] = "invalid_relay_url"
+        return self.async_show_form(
+            step_id="reconfigure_relay",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_RELAY_URL): TextSelector(
+                            TextSelectorConfig(type=TextSelectorType.URL)
+                        )
+                    }
+                ),
+                user_input or {CONF_RELAY_URL: entry.options.get(CONF_RELAY_URL, "")},
+            ),
             errors=errors,
         )
 

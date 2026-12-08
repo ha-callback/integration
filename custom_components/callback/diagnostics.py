@@ -9,11 +9,19 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntry
 
-from .const import CONF_PRIVATE_KEY, DOMAIN
-from .data import CallbackConfigEntry, PhoneDevice
+from .const import CONF_FCM_SERVICE_ACCOUNT, CONF_PRIVATE_KEY, DOMAIN
+from .data import CallbackConfigEntry, PhoneDevice, is_own_build
 
 # Secrets, and identifiers that would let someone push to or impersonate a phone.
-TO_REDACT = {CONF_PRIVATE_KEY, "voip_token", "relay_token", "refresh_token_id", "user_id"}
+TO_REDACT = {
+    CONF_PRIVATE_KEY,
+    CONF_FCM_SERVICE_ACCOUNT,
+    "voip_token",
+    "fcm_token",
+    "relay_token",
+    "refresh_token_id",
+    "user_id",
+}
 
 
 def _phone(entry: CallbackConfigEntry, device: PhoneDevice) -> dict[str, Any]:
@@ -26,6 +34,7 @@ def _phone(entry: CallbackConfigEntry, device: PhoneDevice) -> dict[str, Any]:
         # Whether tokens were provided, without revealing them.
         "push_token_provided": device.push_method != "none",
         "voip_token_provided": bool(device.voip_token),
+        "fcm_token_provided": bool(device.fcm_token),
         "relay_token_provided": bool(device.relay_token),
         "relay_error": (
             relays.data.get(device.relay_base_url)
@@ -55,8 +64,9 @@ async def async_get_config_entry_diagnostics(
     """Everything about the integration (no secrets)."""
     data = entry.runtime_data
     return {
-        "mode": "own_build" if entry.data.get(CONF_PRIVATE_KEY) else "app_store",
+        "mode": "own_build" if is_own_build(entry.data) else "app_store",
         "private_key_provided": bool(entry.data.get(CONF_PRIVATE_KEY)),
+        "fcm_service_account_provided": bool(entry.data.get(CONF_FCM_SERVICE_ACCOUNT)),
         "config": async_redact_data(dict(entry.data), TO_REDACT),
         "options": dict(entry.options),
         "push_relays": _relays(entry),

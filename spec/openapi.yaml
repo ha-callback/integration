@@ -101,10 +101,11 @@ paths:
                     format: uri
                     description: |
                       Only present when phones need a push relay: Home Assistant
-                      has no APNs key of its own and a relay is set in the
-                      integration's options. The app registers with this relay
-                      and sends `push_url` + `relay_token`. Without it the app
-                      sends its push token as `voip_token`.
+                      has no keys of its own (APNs key or Firebase service
+                      account) and a relay is set in the integration's options.
+                      The app registers with this relay and sends `push_url` +
+                      `relay_token`. Without it the app sends its push token as
+                      `voip_token` (Apple) or `fcm_token` (Android).
                   devices:
                     type: array
                     items:
@@ -123,8 +124,10 @@ paths:
       description: |
         Called after sign-in, on every app launch, and when the push token
         changes. Provide either `push_url` + `relay_token` (apps using the push
-        relay, i.e. App Store / Play Store builds) or `voip_token` (self-built
-        iOS apps; the integration then pushes with its own APNs key).
+        relay, i.e. App Store / Play Store builds), `voip_token` (self-built
+        Apple apps; the integration then pushes with its own APNs key) or
+        `fcm_token` (self-built Android apps; the integration then sends FCM
+        messages with its own Firebase service account).
       requestBody:
         required: true
         content:
@@ -293,6 +296,11 @@ components:
           description: |
             Raw APNs token (self-built Apple apps only): the VoIP token on
             iPhone, iPad and Vision Pro, the normal device token on macOS.
+        fcm_token:
+          type: [string, "null"]
+          pattern: "^[A-Za-z0-9_:\\-]{32,4096}$"
+          description: |
+            Raw FCM registration token (self-built Android apps only).
         sandbox:
           type: boolean
           default: false

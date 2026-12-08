@@ -81,7 +81,9 @@ Needs Home Assistant 2026.12.0+ (`hacs.json`).
 ```
 custom_components/callback/
   __init__.py        setup; registers the actions in async_setup
-  config_flow.py     setup (App Store relay or own APNs key), reconfigure, options
+  config_flow.py     setup (App Store relay, or own keys: APNs key and/or Firebase
+                     service account, in two form sections), reconfigure (empty
+                     secrets keep the saved ones), options
                      (incl. the push relay address, App Store mode only)
   assist_satellite.py  CallbackSatellite: one assist_satellite entity per phone;
                      announce / ask_question / start_conversation, greeting,
@@ -93,10 +95,12 @@ custom_components/callback/
                      ring-first vs everyone, the ask_question dialogue
   http.py            pairing, OAuth redirect, device registration, call API, WS;
                      GET devices sends `relay_url` only when phones need a relay
-                     (no own APNs key and a relay set), else phones send voip_token;
+                     (no own keys and a relay set), else phones send voip_token
+                     (Apple) or fcm_token (Android);
                      GET/POST devices also return the phone's satellite `entity_id`
                      (a new phone's POST waits up to 2 s for it)
-  push.py, apns.py   ringing through the relay, or directly via APNs
+  push.py, apns.py,  ringing through the relay, or directly: APNs for Apple,
+  fcm.py             FCM HTTP v1 for Android (service account → OAuth token)
   (call_info)        after `ready`, call.py sends `call_info` (trigger: the
                      action that placed the call via the CALL_TRIGGER contextvar,
                      plus the assistant pipeline's name/agent/STT/TTS/language)

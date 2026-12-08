@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -27,11 +28,14 @@ from homeassistant.helpers.selector import (
 )
 
 from .apns import validate_private_key
+from .data import is_own_build
+from .fcm import parse_service_account
 from .const import (
     CONF_BARGE_IN,
     CONF_BARGE_IN_SENSITIVITY,
     CONF_BUNDLE_ID,
     CONF_CALLER_NAME,
+    CONF_FCM_SERVICE_ACCOUNT,
     CONF_GREETING,
     CONF_KEY_ID,
     CONF_LINGER,
@@ -52,31 +56,82 @@ from .const import (
 )
 
 
-def _apns_schema(defaults: dict[str, Any]) -> vol.Schema:
+_APNS_FIELDS = (CONF_TEAM_ID, CONF_KEY_ID, CONF_BUNDLE_ID, CONF_PRIVATE_KEY)
+# Left empty when reconfiguring: keep the one already saved.
+_SECRET_FIELDS = (CONF_PRIVATE_KEY, CONF_FCM_SERVICE_ACCOUNT)
+
+
+# Form sections; saved flat in the entry's data.
+SECTION_APNS = "apns"
+SECTION_FCM = "fcm"
+
+
+def _keys_schema(defaults: dict[str, Any]) -> vol.Schema:
+    """Apple's APNs key (iPhone, iPad, Mac, Vision Pro) and Firebase's service
+    account (Android), each in its own section. Either or both."""
     return vol.Schema(
         {
-            vol.Required(CONF_TEAM_ID, default=defaults.get(CONF_TEAM_ID, "")): str,
-            vol.Required(CONF_KEY_ID, default=defaults.get(CONF_KEY_ID, "")): str,
-            vol.Required(
-                CONF_BUNDLE_ID, default=defaults.get(CONF_BUNDLE_ID, "")
-            ): str,
-            vol.Required(CONF_PRIVATE_KEY): TextSelector(
-                TextSelectorConfig(multiline=True)
+            vol.Required(SECTION_APNS): section(
+                vol.Schema(
+                    {
+                        vol.Optional(
+                            CONF_TEAM_ID, default=defaults.get(CONF_TEAM_ID, "")
+                        ): str,
+                        vol.Optional(
+                            CONF_KEY_ID, default=defaults.get(CONF_KEY_ID, "")
+                        ): str,
+                        vol.Optional(
+                            CONF_BUNDLE_ID, default=defaults.get(CONF_BUNDLE_ID, "")
+                        ): str,
+                        vol.Optional(CONF_PRIVATE_KEY): TextSelector(
+                            TextSelectorConfig(multiline=True)
+                        ),
+                    }
+                ),
+                {"collapsed": False},
+            ),
+            vol.Required(SECTION_FCM): section(
+                vol.Schema(
+                    {
+                        vol.Optional(CONF_FCM_SERVICE_ACCOUNT): TextSelector(
+                            TextSelectorConfig(multiline=True)
+                        ),
+                    }
+                ),
+                {"collapsed": False},
             ),
         }
     )
 
 
+def _flatten(user_input: dict[str, Any]) -> dict[str, Any]:
+    """The sections' fields as one dict."""
+    return {
+        **user_input.get(SECTION_APNS, {}),
+        **user_input.get(SECTION_FCM, {}),
+    }
+
+
 def _validate(user_input: dict[str, Any]) -> dict[str, str]:
     errors: dict[str, str] = {}
-    try:
-        validate_private_key(user_input[CONF_PRIVATE_KEY])
-    except (ValueError, TypeError):
-        errors[CONF_PRIVATE_KEY] = "invalid_key"
-    if len(user_input[CONF_TEAM_ID].strip()) != 10:
-        errors[CONF_TEAM_ID] = "invalid_team_id"
-    if len(user_input[CONF_KEY_ID].strip()) != 10:
-        errors[CONF_KEY_ID] = "invalid_key_id"
+    if any(user_input.get(f) for f in _APNS_FIELDS):
+        try:
+            validate_private_key(user_input.get(CONF_PRIVATE_KEY, ""))
+        except (ValueError, TypeError):
+            errors[CONF_PRIVATE_KEY] = "invalid_key"
+        if len(user_input.get(CONF_TEAM_ID, "")) != 10:
+            errors[CONF_TEAM_ID] = "invalid_team_id"
+        if len(user_input.get(CONF_KEY_ID, "")) != 10:
+            errors[CONF_KEY_ID] = "invalid_key_id"
+        if not user_input.get(CONF_BUNDLE_ID):
+            errors[CONF_BUNDLE_ID] = "invalid_bundle_id"
+    elif not user_input.get(CONF_FCM_SERVICE_ACCOUNT):
+        errors["base"] = "no_keys"
+    if service_account := user_input.get(CONF_FCM_SERVICE_ACCOUNT):
+        try:
+            parse_service_account(service_account)
+        except ValueError:
+            errors[CONF_FCM_SERVICE_ACCOUNT] = "invalid_service_account"
     return errors
 
 
@@ -86,7 +141,8 @@ def _is_https_url(text: str) -> bool:
 
 
 def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
-    return {k: v.strip() for k, v in user_input.items()}
+    """Trimmed, without empty fields."""
+    return {k: v.strip() for k, v in user_input.items() if v and v.strip()}
 
 
 class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -111,18 +167,17 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_own_app(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Self-built app: enter the APNs key to sign pushes here."""
+        """Self-built app: enter the keys to sign pushes here."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = await self.hass.async_add_executor_job(_validate, user_input)
+            data = _clean(_flatten(user_input))
+            errors = await self.hass.async_add_executor_job(_validate, data)
             if not errors:
-                return self.async_create_entry(
-                    title="Callback", data=_clean(user_input)
-                )
+                return self.async_create_entry(title="Callback", data=data)
         return self.async_show_form(
             step_id="own_app",
             data_schema=self.add_suggested_values_to_schema(
-                _apns_schema(user_input or {}), user_input
+                _keys_schema(_flatten(user_input or {})), user_input
             ),
             errors=errors,
         )
@@ -130,18 +185,21 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Add or replace the APNs key for a self-built app."""
+        """Add or replace the keys for self-built apps. Secrets left empty
+        keep the saved ones."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
-            errors = await self.hass.async_add_executor_job(_validate, user_input)
+            data = _clean(_flatten(user_input))
+            for field in _SECRET_FIELDS:
+                if field not in data and entry.data.get(field):
+                    data[field] = entry.data[field]
+            errors = await self.hass.async_add_executor_job(_validate, data)
             if not errors:
-                return self.async_update_reload_and_abort(
-                    entry, data_updates=_clean(user_input)
-                )
+                return self.async_update_reload_and_abort(entry, data=data)
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_apns_schema(user_input or dict(entry.data)),
+            data_schema=_keys_schema(_flatten(user_input or {}) or dict(entry.data)),
             errors=errors,
         )
 
@@ -160,7 +218,7 @@ class CallbackOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Edit options."""
         errors: dict[str, str] = {}
-        uses_relay = CONF_PRIVATE_KEY not in self.config_entry.data
+        uses_relay = not is_own_build(self.config_entry.data)
         if user_input is not None:
             # An emptied (optional) greeting means no greeting.
             user_input.setdefault(CONF_GREETING, "")
@@ -175,7 +233,7 @@ class CallbackOptionsFlow(OptionsFlow):
         relay_field: dict[Any, Any] = {}
         if uses_relay:
             # Only the App Store app uses a relay; a self-built one is pushed
-            # to directly with the APNs key.
+            # to directly with the user's own keys.
             relay_field = {
                 vol.Optional(
                     CONF_RELAY_URL,

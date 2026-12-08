@@ -5,37 +5,67 @@
         "title": "Which Callback app do you use?",
         "menu_options": {
           "app_store": "The Callback app from the App Store (recommended, nothing to enter)",
-          "own_app": "My own build of the app (needs my Apple APNs key)"
+          "own_app": "My own build of the app (needs my Apple APNs key or Firebase service account)"
         }
       },
       "own_app": {
         "title": "Your own build of the app",
-        "description": "Only needed if you build the iPhone app yourself with your own Apple developer account. Create an APNs key (.p8) at developer.apple.com > Certificates, IDs & Profiles > Keys, and enter the bundle ID of your build.",
-        "data": {
-          "team_id": "Team ID",
-          "key_id": "Key ID",
-          "bundle_id": "App bundle ID",
-          "private_key": "Contents of the .p8 key file"
+        "description": "Only needed if you build the app yourself. Fill in Apple, Android or both, for the phones you use.",
+        "sections": {
+          "apns": {
+            "name": "Apple (APNs)",
+            "description": "For iPhone, iPad, Mac and Apple Vision Pro. Create an APNs key (.p8) at developer.apple.com > Certificates, IDs & Profiles > Keys, and enter the bundle ID of your build.",
+            "data": {
+              "team_id": "Team ID",
+              "key_id": "Key ID",
+              "bundle_id": "App bundle ID",
+              "private_key": "Contents of the .p8 key file"
+            }
+          },
+          "fcm": {
+            "name": "Android (Firebase Cloud Messaging)",
+            "description": "For Android. In the Firebase console open your project > Project settings > Service accounts, press \"Generate new private key\" and paste the downloaded JSON file here. Use the same project as your app's google-services.json.",
+            "data": {
+              "fcm_service_account": "Contents of the service account JSON file"
+            }
+          }
         }
       },
       "reconfigure": {
-        "title": "APNs key for a self-built app",
-        "data": {
-          "team_id": "Team ID",
-          "key_id": "Key ID",
-          "bundle_id": "App bundle ID",
-          "private_key": "Contents of the .p8 key file"
+        "title": "Keys for a self-built app",
+        "description": "Fill in Apple, Android or both, for the phones you use.",
+        "sections": {
+          "apns": {
+            "name": "Apple (APNs)",
+            "description": "For iPhone, iPad, Mac and Apple Vision Pro. Create an APNs key (.p8) at developer.apple.com > Certificates, IDs & Profiles > Keys, and enter the bundle ID of your build. Leave the key empty to keep the saved one.",
+            "data": {
+              "team_id": "Team ID",
+              "key_id": "Key ID",
+              "bundle_id": "App bundle ID",
+              "private_key": "Contents of the .p8 key file"
+            }
+          },
+          "fcm": {
+            "name": "Android (Firebase Cloud Messaging)",
+            "description": "For Android. In the Firebase console open your project > Project settings > Service accounts, press \"Generate new private key\" and paste the downloaded JSON file here. Use the same project as your app's google-services.json. Leave it empty to keep the saved one.",
+            "data": {
+              "fcm_service_account": "Contents of the service account JSON file"
+            }
+          }
         }
       }
     },
     "error": {
       "invalid_key": "That is not an APNs .p8 key. Paste the whole file, including the BEGIN/END lines.",
       "invalid_team_id": "The Team ID has 10 characters.",
-      "invalid_key_id": "The Key ID has 10 characters."
+      "invalid_key_id": "The Key ID has 10 characters.",
+      "invalid_bundle_id": "Enter your build's bundle ID.",
+      "invalid_service_account": "That is not a Firebase service account. Paste the whole JSON file from Project settings > Service accounts.",
+      "no_keys": "Enter an Apple APNs key, a Firebase service account, or both."
     },
     "abort": {
       "single_instance_allowed": "Callback is already set up.",
-      "reconfigure_successful": "The APNs key was updated."
+      "reconfigure_successful": "The keys were updated."
     }
   },
   "options": {
@@ -116,7 +146,7 @@
         "name": "Push",
         "state": {
           "relay": "Push relay",
-          "direct": "Direct (own APNs key)",
+          "direct": "Direct (own APNs key or Firebase account)",
           "none": "No push token"
         },
         "state_attributes": {
@@ -179,7 +209,7 @@
         "name": "Push mode",
         "state": {
           "app_store": "App Store app (push relay)",
-          "own_build": "Own build (your APNs key)"
+          "own_build": "Own build (your own keys)"
         },
         "state_attributes": {
           "team_id": {
@@ -190,6 +220,9 @@
           },
           "bundle_id": {
             "name": "Bundle ID"
+          },
+          "firebase_project": {
+            "name": "Firebase project"
           }
         }
       }

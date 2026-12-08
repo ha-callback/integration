@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from dataclasses import asdict, dataclass, field
 import hmac
 import secrets
 import time
+from collections.abc import Iterator, Mapping
+from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
@@ -20,6 +20,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     APP_URL_SCHEME,
+    CONF_FCM_SERVICE_ACCOUNT,
+    CONF_PRIVATE_KEY,
     DOMAIN,
     PAIRING_CODE_TTL,
     PAIRING_MAX_FAILURES,
@@ -31,9 +33,15 @@ if TYPE_CHECKING:
     from .apns import APNsClient
     from .assist_satellite import CallbackSatellite
     from .call import CallSession
+    from .fcm import FCMClient
     from .status import RelayMonitor
 
 type CallbackConfigEntry = ConfigEntry[CallbackData]
+
+
+def is_own_build(entry_data: Mapping[str, Any]) -> bool:
+    """Set up for self-built apps: Home Assistant pushes with the user's own keys."""
+    return bool(entry_data.get(CONF_PRIVATE_KEY) or entry_data.get(CONF_FCM_SERVICE_ACCOUNT))
 
 STORAGE_VERSION = 1
 PAIRING_NOTIFICATION_ID = f"{DOMAIN}_pairing"
@@ -53,6 +61,7 @@ class PhoneDevice:
     os_version: str | None = None  # e.g. "iOS 26.1"
     app_version: str | None = None
     voip_token: str | None = None  # raw APNs token (own-build mode)
+    fcm_token: str | None = None  # raw FCM token (own-build mode, Android)
     sandbox: bool = False
     refresh_token_id: str | None = None
     push_url: str | None = None  # relay endpoint (App Store mode)
@@ -67,7 +76,7 @@ class PhoneDevice:
         """How this phone is rung: relay, direct, or none."""
         if self.push_url and self.relay_token:
             return "relay"
-        if self.voip_token:
+        if self.voip_token or self.fcm_token:
             return "direct"
         return "none"
 
@@ -161,6 +170,7 @@ class DeviceStore:
         """Forget a push token APNs reported as dead."""
         if device := self._devices.get(device_id):
             device.voip_token = None
+            device.fcm_token = None
             device.relay_token = None
             self._schedule_save()
 
@@ -254,6 +264,7 @@ class CallbackData:
     apns: APNsClient | None  # only when the user configured their own APNs key
     devices: DeviceStore
     pairing: PairingManager
+    fcm: FCMClient | None = None  # only with the user's Firebase service account
     relays: RelayMonitor | None = None
     calls: dict[str, CallSession] = field(default_factory=dict)
     satellites: dict[str, CallbackSatellite] = field(default_factory=dict)

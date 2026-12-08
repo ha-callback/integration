@@ -11,6 +11,8 @@ CONF_TEAM_ID: Final = "team_id"
 CONF_KEY_ID: Final = "key_id"
 CONF_BUNDLE_ID: Final = "bundle_id"
 CONF_PRIVATE_KEY: Final = "private_key"
+# Firebase service account JSON, for pushing to own builds of the Android app.
+CONF_FCM_SERVICE_ACCOUNT: Final = "fcm_service_account"
 
 # Options
 CONF_RING_TIMEOUT: Final = "ring_timeout"

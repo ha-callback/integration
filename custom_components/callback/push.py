@@ -1,4 +1,5 @@
-"""Ring a phone: through the push relay (App Store app) or directly (own build)."""
+"""Ring a phone: through the push relay (App Store app) or directly (own build:
+APNs for Apple devices, FCM for Android)."""
 
 from __future__ import annotations
 
@@ -23,6 +24,13 @@ async def async_ring(
     """Send the VoIP push that makes the phone ring. Raises APNsError."""
     if device.push_url and device.relay_token:
         await _async_ring_via_relay(hass, device, payload)
+    elif device.platform == "android" and device.fcm_token:
+        if data.fcm is None:
+            raise HomeAssistantError(
+                f"{device.name} runs a self-built Android app. Add your Firebase "
+                "service account under Callback > Reconfigure"
+            )
+        await data.fcm.async_send(device.fcm_token, payload)
     elif device.voip_token:
         if data.apns is None:
             raise HomeAssistantError(

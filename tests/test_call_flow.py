@@ -352,12 +352,12 @@ async def test_config_flow(hass: HomeAssistant) -> None:
     )
     base = {"team_id": "ABCDE12345", "key_id": "KEY1234567", "bundle_id": "a.b.c"}
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**base, "private_key": "garbage"}
+        result["flow_id"], {"apns": {**base, "private_key": "garbage"}, "fcm": {}}
     )
     assert result["errors"] == {"private_key": "invalid_key"}
     with patch("custom_components.callback.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {**base, "private_key": _p8()}
+            result["flow_id"], {"apns": {**base, "private_key": _p8()}, "fcm": {}}
         )
     assert result["type"] == "create_entry"
     assert result["data"]["team_id"] == "ABCDE12345"

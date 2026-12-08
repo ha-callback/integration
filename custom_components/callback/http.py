@@ -31,7 +31,6 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     APP_OAUTH_CALLBACK,
-    CONF_PRIVATE_KEY,
     CONF_RELAY_URL,
     DOMAIN,
     SIGNAL_DEVICE_ADDED,
@@ -43,7 +42,7 @@ from .const import (
     URL_OAUTH_REDIRECT,
     URL_PAIR,
 )
-from .data import CallbackConfigEntry, PhoneDevice
+from .data import CallbackConfigEntry, PhoneDevice, is_own_build
 from .entity import phone_device_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -88,10 +87,10 @@ def satellite_entity_id(hass: HomeAssistant, device_id: str) -> str | None:
 def relay_url_for_phones(entry: CallbackConfigEntry) -> str | None:
     """The relay phones should register with, only when they need one.
 
-    With its own APNs key Home Assistant pushes directly, so phones send
-    their push token instead.
+    With the user's own keys (APNs, Firebase) Home Assistant pushes
+    directly, so phones send their push token instead.
     """
-    if CONF_PRIVATE_KEY in entry.data:
+    if is_own_build(entry.data):
         return None
     return entry.options.get(CONF_RELAY_URL) or None
 
@@ -237,6 +236,9 @@ class DevicesView(HomeAssistantView):
                 vol.Optional("os_version"): vol.All(str, vol.Length(max=100)),
                 vol.Optional("app_version"): vol.All(str, vol.Length(max=100)),
                 vol.Optional("voip_token"): vol.Any(None, vol.Match(r"^[0-9a-fA-F]+$")),
+                vol.Optional("fcm_token"): vol.Any(
+                    None, vol.All(str, vol.Match(r"^[A-Za-z0-9_:\-]{32,4096}$"))
+                ),
                 vol.Optional("sandbox", default=False): bool,
                 vol.Optional("push_url"): vol.Any(
                     None, vol.All(str, vol.Match(r"^https://[^\s]+$"), vol.Length(max=512))
@@ -268,6 +270,7 @@ class DevicesView(HomeAssistantView):
             os_version=data.get("os_version"),
             app_version=data.get("app_version"),
             voip_token=data.get("voip_token"),
+            fcm_token=data.get("fcm_token"),
             sandbox=data["sandbox"],
             refresh_token_id=request.get(KEY_HASS_REFRESH_TOKEN_ID),
             push_url=data.get("push_url"),

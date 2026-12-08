@@ -8,7 +8,15 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
 from .apns import APNsClient
-from .const import CONF_BUNDLE_ID, CONF_KEY_ID, CONF_PRIVATE_KEY, CONF_TEAM_ID, DOMAIN
+from .fcm import FCMClient, parse_service_account
+from .const import (
+    CONF_BUNDLE_ID,
+    CONF_FCM_SERVICE_ACCOUNT,
+    CONF_KEY_ID,
+    CONF_PRIVATE_KEY,
+    CONF_TEAM_ID,
+    DOMAIN,
+)
 from .data import CallbackConfigEntry, CallbackData, DeviceStore, PairingManager
 from .http import async_register_views
 from .status import RelayMonitor
@@ -47,8 +55,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> 
             private_key=entry.data[CONF_PRIVATE_KEY],
             bundle_id=entry.data[CONF_BUNDLE_ID],
         )
+    fcm = None
+    if service_account := entry.data.get(CONF_FCM_SERVICE_ACCOUNT):
+        # Own build of the Android app: Home Assistant sends FCM pushes itself.
+        fcm = FCMClient(hass, parse_service_account(service_account))
     entry.runtime_data = CallbackData(
         apns=apns,
+        fcm=fcm,
         devices=devices,
         pairing=PairingManager(hass),
     )

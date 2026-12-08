@@ -20,7 +20,7 @@ from .const import (
     SIGNAL_DEVICE_ADDED,
     SIGNAL_DEVICE_UPDATED,
 )
-from .data import CallbackConfigEntry, PhoneDevice
+from .data import CallbackConfigEntry, PhoneDevice, is_own_build
 from .entity import CallbackEntity, hub_device_info
 
 PUSH_METHODS = ["relay", "direct", "none"]
@@ -150,16 +150,19 @@ class PushModeSensor(SensorEntity):
     @property
     def native_value(self) -> str:
         """Which kind of app this integration is set up for."""
-        return "own_build" if self._entry.data.get(CONF_PRIVATE_KEY) else "app_store"
+        return "own_build" if is_own_build(self._entry.data) else "app_store"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """The APNs key's identifiers for own builds; never the key itself."""
+        """The keys' identifiers for own builds; never the keys themselves."""
         data = self._entry.data
-        if not data.get(CONF_PRIVATE_KEY):
-            return {}
-        return {
-            "team_id": data.get(CONF_TEAM_ID),
-            "key_id": data.get(CONF_KEY_ID),
-            "bundle_id": data.get(CONF_BUNDLE_ID),
-        }
+        attributes: dict[str, Any] = {}
+        if data.get(CONF_PRIVATE_KEY):
+            attributes |= {
+                "team_id": data.get(CONF_TEAM_ID),
+                "key_id": data.get(CONF_KEY_ID),
+                "bundle_id": data.get(CONF_BUNDLE_ID),
+            }
+        if (fcm := self._entry.runtime_data.fcm) is not None:
+            attributes["firebase_project"] = fcm.project_id
+        return attributes

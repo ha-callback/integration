@@ -87,12 +87,12 @@
           "barge_in_sensitivity": "How easily talking interrupts Home Assistant: 1 needs a second of clear speech, 5 reacts to a short word. Lower it if background noise or speakerphone echo cuts Home Assistant off.",
           "listen_tone": "When the phone beeps to say it's listening.",
           "greeting": "Said at the start of every call, e.g. \"Hi.\" Templates work, e.g. {{ 'Good morning' if now().hour < 12 else 'Hello' }}. Leave empty for no greeting.",
-          "relay_url": "The address of the push relay for the App Store app, e.g. https://relay.example.com. Phones use it to receive calls. Leave empty if your phones push directly."
+          "relay_url": "The full https address of the push relay for the App Store app. Phones use it to receive calls. Leave empty if your phones push directly."
         }
       }
     },
     "error": {
-      "invalid_relay_url": "Enter the relay's full address, starting with https://."
+      "invalid_relay_url": "Enter the relay's full https address."
     }
   },
   "entity": {

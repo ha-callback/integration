@@ -200,6 +200,10 @@ failure doesn't give a silent call). `context=` must be passed explicitly to
 
 - Nothing tested on a real device since 0.8: streaming, barge-in, sensitivity
   levels, the greeting, `response_after`. Ask the user how calls behave.
+- Brand icon: `custom_components/callback/brand/icon.png` (256 px) and
+  `icon@2x.png` (512 px), shown by Home Assistant 2026.3+ without a
+  `home-assistant/brands` entry. Source: `ios/design/ha-brand-icon.svg`.
+  Not yet checked in a running Home Assistant.
 - Marketplace submission: set the GitHub description and topics, add a
   `home-assistant/brands` entry, then remove the `ignore:` line in
   `validate.yml`.

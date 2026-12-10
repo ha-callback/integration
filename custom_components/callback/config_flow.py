@@ -153,39 +153,16 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Choose between the App Store app and a self-built app."""
-        return self.async_show_menu(
-            step_id="user", menu_options=["app_store", "own_app"]
-        )
-
-    async def async_step_app_store(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """App Store app: phones bring their own push relay details."""
+        """Set up for the App Store / Play Store app: nothing to enter. Phones
+        bring their push relay's details when they pair. Developers with their
+        own build switch to their own keys under Reconfigure."""
         return self.async_create_entry(title="Callback", data={})
-
-    async def async_step_own_app(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Self-built app: enter the keys to sign pushes here."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            data = _clean(_flatten(user_input))
-            errors = await self.hass.async_add_executor_job(_validate, data)
-            if not errors:
-                return self.async_create_entry(title="Callback", data=data)
-        return self.async_show_form(
-            step_id="own_app",
-            data_schema=self.add_suggested_values_to_schema(
-                _keys_schema(_flatten(user_input or {})), user_input
-            ),
-            errors=errors,
-        )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Switch between a push relay and the user's own keys, or change them."""
+        """Switch between a push relay and the user's own keys (for developers
+        running their own build of the app), or change them."""
         return self.async_show_menu(
             step_id="reconfigure",
             menu_options=["reconfigure_keys", "reconfigure_relay"],

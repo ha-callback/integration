@@ -48,16 +48,25 @@ def _service_account(**changes: Any) -> str:
     return json.dumps(account)
 
 
-async def _own_app_flow(hass: HomeAssistant, apns: dict[str, Any], fcm: dict[str, Any]):
+async def _own_keys_flow(
+    hass: HomeAssistant, apns: dict[str, Any], fcm: dict[str, Any]
+) -> tuple[MockConfigEntry, dict[str, Any]]:
+    """A developer switches an App Store set-up to their own keys."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
     assert await async_setup_component(hass, "homeassistant", {})
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "own_app"}
+        result["flow_id"], {"next_step_id": "reconfigure_keys"}
     )
-    with patch("custom_components.callback.async_setup_entry", return_value=True):
-        return await hass.config_entries.flow.async_configure(
+    with (
+        patch("custom_components.callback.async_setup_entry", return_value=True),
+        patch("custom_components.callback.async_unload_entry", return_value=True),
+    ):
+        result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"apns": apns, "fcm": fcm}
         )
+    return entry, result
 
 
 async def _set_up(hass: HomeAssistant, data: dict[str, Any]) -> MockConfigEntry:
@@ -107,20 +116,19 @@ def test_other_json_is_not_a_service_account() -> None:
         parse_service_account(json.dumps({"type": "authorized_user"}))
 
 
-async def test_config_flow_with_firebase_only(hass: HomeAssistant) -> None:
+async def test_own_keys_with_firebase_only(hass: HomeAssistant) -> None:
     account = _service_account()
-    result = await _own_app_flow(hass, {}, {"fcm_service_account": account})
-    assert result["type"] == "create_entry"
-    assert result["data"] == {"fcm_service_account": account}
+    entry, _ = await _own_keys_flow(hass, {}, {"fcm_service_account": account})
+    assert entry.data == {"fcm_service_account": account}
 
 
-async def test_config_flow_rejects_a_bad_service_account(hass: HomeAssistant) -> None:
-    result = await _own_app_flow(hass, {}, {"fcm_service_account": "{}"})
+async def test_own_keys_reject_a_bad_service_account(hass: HomeAssistant) -> None:
+    _, result = await _own_keys_flow(hass, {}, {"fcm_service_account": "{}"})
     assert result["errors"] == {"fcm_service_account": "invalid_service_account"}
 
 
-async def test_config_flow_needs_some_key(hass: HomeAssistant) -> None:
-    result = await _own_app_flow(hass, {}, {})
+async def test_own_keys_need_some_key(hass: HomeAssistant) -> None:
+    _, result = await _own_keys_flow(hass, {}, {})
     assert result["errors"] == {"base": "no_keys"}
 
 

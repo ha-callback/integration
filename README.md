@@ -47,16 +47,18 @@ automation ──► callback.ask_question ──► Callback integration
    a repository that isn't in its catalog; the connection is read-only. Then
    install **Callback** and restart Home Assistant.
    (Manual: copy `custom_components/callback` into `config/custom_components/`.)
-2. Settings → Devices & services → Add integration → **Callback**:
-   - **The Callback app from the App Store / Play Store**: nothing to enter.
-   - **My own build of the app**: only if you built the Apple app yourself
-     with your own developer account. Enter that account's APNs key.
+2. Settings → Devices & services → Add integration → **Callback**. There's
+   nothing to enter: it's set up for the Callback app from the App Store and
+   Google Play.
 3. Options (⋯ → Configure): caller name, ring time, and how long the line
    stays open after the last message so the next action in the same
    automation reuses the call.
 
-To switch later, open ⋯ → **Reconfigure**. You can change your own keys, or
-choose **Through a push relay** and enter the relay's address (for example
+**Developers with their own build of the app:** open ⋯ → **Reconfigure** and
+choose **Directly, with my own Apple APNs key or Firebase service account**.
+Enter your APNs key (for your bundle ID) and/or your Firebase service account.
+Later you can change those keys there, or choose **Through a push relay** and
+enter the relay's address (for example
 one you [run yourself](https://github.com/ha-callback/relay#deploy)). Switching
 to a relay removes the saved keys and keeps your phones paired; open the
 Callback app on each phone afterwards so it registers with the relay.

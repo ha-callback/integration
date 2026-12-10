@@ -1,36 +1,6 @@
 {
   "config": {
     "step": {
-      "user": {
-        "title": "Which Callback app do you use?",
-        "menu_options": {
-          "app_store": "The Callback app from the App Store (recommended, nothing to enter)",
-          "own_app": "My own build of the app (needs my Apple APNs key or Firebase service account)"
-        }
-      },
-      "own_app": {
-        "title": "Your own build of the app",
-        "description": "Only needed if you build the app yourself. Fill in Apple, Android or both, for the phones you use.",
-        "sections": {
-          "apns": {
-            "name": "Apple (APNs)",
-            "description": "For iPhone, iPad, Mac and Apple Vision Pro. Create an APNs key (.p8) at developer.apple.com > Certificates, IDs & Profiles > Keys, and enter the bundle ID of your build.",
-            "data": {
-              "team_id": "Team ID",
-              "key_id": "Key ID",
-              "bundle_id": "App bundle ID",
-              "private_key": "Contents of the .p8 key file"
-            }
-          },
-          "fcm": {
-            "name": "Android (Firebase Cloud Messaging)",
-            "description": "For Android. In the Firebase console open your project > Project settings > Service accounts, press \"Generate new private key\" and paste the downloaded JSON file here. Use the same project as your app's google-services.json.",
-            "data": {
-              "fcm_service_account": "Contents of the service account JSON file"
-            }
-          }
-        }
-      },
       "reconfigure": {
         "title": "How should phones be rung?",
         "menu_options": {

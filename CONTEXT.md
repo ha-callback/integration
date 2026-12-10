@@ -84,9 +84,11 @@ Needs Home Assistant 2026.12.0+ (`hacs.json`).
 ```
 custom_components/callback/
   __init__.py        setup; registers the actions in async_setup
-  config_flow.py     setup (App Store relay, or own keys: APNs key and/or Firebase
-                     service account, in two form sections), reconfigure (a
-                     menu: own keys, where empty secrets keep the saved ones, or
+  config_flow.py     setup (asks nothing: always the App Store / Play Store app
+                     through the relay), reconfigure (a menu, the developers'
+                     way in: own keys, an APNs key and/or Firebase service
+                     account in two form sections, where empty secrets keep
+                     the saved ones, or
                      a push relay, which clears the keys, keeps phones and saves
                      relay_url in the options), options
                      (incl. the push relay address, App Store mode only)
@@ -194,6 +196,11 @@ actions is the frontend's and can't be turned off: no target means all phones.
 - 0.14.1: ask_question no longer needs `response_variable`. Reconfigure can
   switch from own keys to a push relay. Until a phone re-registers with the
   relay, ringing it says to open the app (push.py).
+- 0.15.0: setup no longer asks which app; it's always the App Store / Play
+  Store app. Developers with their own build switch to their own APNs key or
+  Firebase service account under Reconfigure. (Home Assistant deprecated
+  Advanced mode for flows, `show_advanced_options` always returns True, so
+  it can't hide the choice.)
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

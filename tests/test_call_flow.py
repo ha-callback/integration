@@ -340,29 +340,34 @@ async def test_apns_jwt(hass: HomeAssistant) -> None:
     assert jwt.decode(token, options={"verify_signature": False})["iss"] == "ABCDE12345"
 
 
-async def test_config_flow(hass: HomeAssistant) -> None:
-    """Bad keys are rejected, good ones create the entry."""
+async def _reconfigure_apple_key(hass: HomeAssistant, private_key: str):
+    """A developer switches an App Store set-up to their own Apple key."""
+    entry = MockConfigEntry(domain=DOMAIN, data={})
+    entry.add_to_hass(hass)
     assert await async_setup_component(hass, "homeassistant", {})
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
-    assert result["type"] == "menu"
+    result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "own_app"}
+        result["flow_id"], {"next_step_id": "reconfigure_keys"}
     )
     base = {"team_id": "ABCDE12345", "key_id": "KEY1234567", "bundle_id": "a.b.c"}
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"apns": {**base, "private_key": "garbage"}, "fcm": {}}
-    )
-    assert result["errors"] == {"private_key": "invalid_key"}
-    with patch("custom_components.callback.async_setup_entry", return_value=True):
+    with (
+        patch("custom_components.callback.async_setup_entry", return_value=True),
+        patch("custom_components.callback.async_unload_entry", return_value=True),
+    ):
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"apns": {**base, "private_key": _p8()}, "fcm": {}}
+            result["flow_id"], {"apns": {**base, "private_key": private_key}, "fcm": {}}
         )
-    assert result["type"] == "create_entry"
-    assert result["data"]["team_id"] == "ABCDE12345"
-    with patch("custom_components.callback.async_unload_entry", return_value=True):
-        await hass.config_entries.async_remove(result["result"].entry_id)
+    return entry, result
+
+
+async def test_own_apple_key_must_be_valid(hass: HomeAssistant) -> None:
+    _, result = await _reconfigure_apple_key(hass, "garbage")
+    assert result["errors"] == {"private_key": "invalid_key"}
+
+
+async def test_own_apple_key_is_saved(hass: HomeAssistant) -> None:
+    entry, _ = await _reconfigure_apple_key(hass, _p8())
+    assert entry.data["team_id"] == "ABCDE12345"
 
 
 async def test_start_conversation_multi_turn(
@@ -445,14 +450,11 @@ async def test_start_conversation_multi_turn(
 
 
 async def test_config_flow_app_store(hass: HomeAssistant) -> None:
-    """The App Store option needs no Apple credentials."""
+    """Setup asks nothing: it's always for the App Store / Play Store app."""
     assert await async_setup_component(hass, "homeassistant", {})
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": "user"}
-    )
     with patch("custom_components.callback.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"next_step_id": "app_store"}
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "user"}
         )
     assert result["type"] == "create_entry"
     assert result["data"] == {}

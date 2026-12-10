@@ -68,14 +68,17 @@ integration.
   check it went green.
 - Don't add model names to commits or code. Commits end with a
   `Co-Authored-By:` trailer.
-- Bump the integration's `manifest.json` version for user-visible changes.
+- Bump the integration's `manifest.json` version for user-visible changes,
+  then publish a matching GitHub release (`gh release create vX.Y.Z --title
+  X.Y.Z --generate-notes`). The Marketplace offers releases; with none it
+  falls back to the latest commit. First release: v0.14.1 (2026-12-11).
 - Home Assistant APIs move fast. Check against the installed 2026.12 source,
   not memory (e.g. `async_accept_pipeline_from_satellite(..., context=...)`,
   `helpers.target`, object selector `fields`).
 
 ## This repo
 
-The Home Assistant integration, domain `callback`, version **0.11.0**.
+The Home Assistant integration, domain `callback`, version **0.14.1**.
 Needs Home Assistant 2026.12.0+ (`hacs.json`).
 
 ```

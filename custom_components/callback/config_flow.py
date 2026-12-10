@@ -41,9 +41,12 @@ from .const import (
     CONF_LINGER,
     CONF_LISTEN_TONE,
     CONF_PRIVATE_KEY,
+    ANDROID_REPO_URL,
     CONF_RELAY_URL,
     CONF_RING_TIMEOUT,
     CONF_TEAM_ID,
+    IOS_REPO_URL,
+    RELAY_REPO_URL,
     DEFAULT_BARGE_IN,
     DEFAULT_BARGE_IN_SENSITIVITY,
     DEFAULT_CALLER_NAME,
@@ -161,18 +164,72 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Switch between a push relay and the user's own keys (for developers
-        running their own build of the app), or change them."""
+        """How phones are rung: Callback's push relay (the default), the
+        user's own relay, or fully local with their own build of the app."""
         return self.async_show_menu(
             step_id="reconfigure",
-            menu_options=["reconfigure_keys", "reconfigure_relay"],
+            menu_options=[
+                "reconfigure_default_relay",
+                "reconfigure_custom_relay",
+                "reconfigure_local",
+            ],
         )
 
-    async def async_step_reconfigure_keys(
+    async def async_step_reconfigure_default_relay(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Add or replace the keys for self-built apps. Secrets left empty
-        keep the saved ones."""
+        """Callback's own push relay: nothing to enter. Forgets saved keys and
+        any custom relay; phones stay paired."""
+        entry = self._get_reconfigure_entry()
+        options = {k: v for k, v in entry.options.items() if k != CONF_RELAY_URL}
+        return self.async_update_reload_and_abort(
+            entry, data={}, options=options, reason="switched_to_default_relay"
+        )
+
+    async def async_step_reconfigure_custom_relay(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """A push relay the user runs on their own domain: forget the saved
+        keys (phones stay paired) and keep the relay's address in the
+        options."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            relay_url = user_input[CONF_RELAY_URL].strip().rstrip("/")
+            if _is_https_url(relay_url):
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data={},
+                    options={**entry.options, CONF_RELAY_URL: relay_url},
+                    reason="switched_to_custom_relay",
+                )
+            errors[CONF_RELAY_URL] = "invalid_relay_url"
+        return self.async_show_form(
+            step_id="reconfigure_custom_relay",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_RELAY_URL): TextSelector(
+                            TextSelectorConfig(type=TextSelectorType.URL)
+                        )
+                    }
+                ),
+                user_input or {CONF_RELAY_URL: entry.options.get(CONF_RELAY_URL, "")},
+            ),
+            description_placeholders={
+                "relay_repo": RELAY_REPO_URL,
+                "ios_repo": IOS_REPO_URL,
+                "android_repo": ANDROID_REPO_URL,
+            },
+            errors=errors,
+        )
+
+    async def async_step_reconfigure_local(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Fully local: no relay. Home Assistant pushes to the user's own build
+        of the app with their own APNs key and/or Firebase service account.
+        Secrets left empty keep the saved ones."""
         entry = self._get_reconfigure_entry()
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -184,40 +241,12 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
             if not errors:
                 return self.async_update_reload_and_abort(entry, data=data)
         return self.async_show_form(
-            step_id="reconfigure_keys",
+            step_id="reconfigure_local",
             data_schema=_keys_schema(_flatten(user_input or {}) or dict(entry.data)),
-            errors=errors,
-        )
-
-    async def async_step_reconfigure_relay(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Ring phones through a push relay: forget the saved keys (phones stay
-        paired) and keep the relay's address in the options."""
-        entry = self._get_reconfigure_entry()
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            relay_url = user_input[CONF_RELAY_URL].strip().rstrip("/")
-            if _is_https_url(relay_url):
-                return self.async_update_reload_and_abort(
-                    entry,
-                    data={},
-                    options={**entry.options, CONF_RELAY_URL: relay_url},
-                    reason="switched_to_relay",
-                )
-            errors[CONF_RELAY_URL] = "invalid_relay_url"
-        return self.async_show_form(
-            step_id="reconfigure_relay",
-            data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(
-                    {
-                        vol.Required(CONF_RELAY_URL): TextSelector(
-                            TextSelectorConfig(type=TextSelectorType.URL)
-                        )
-                    }
-                ),
-                user_input or {CONF_RELAY_URL: entry.options.get(CONF_RELAY_URL, "")},
-            ),
+            description_placeholders={
+                "ios_repo": IOS_REPO_URL,
+                "android_repo": ANDROID_REPO_URL,
+            },
             errors=errors,
         )
 

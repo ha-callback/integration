@@ -54,14 +54,22 @@ automation ──► callback.ask_question ──► Callback integration
    stays open after the last message so the next action in the same
    automation reuses the call.
 
-**Developers with their own build of the app:** open ⋯ → **Reconfigure** and
-choose **Directly, with my own Apple APNs key or Firebase service account**.
-Enter your APNs key (for your bundle ID) and/or your Firebase service account.
-Later you can change those keys there, or choose **Through a push relay** and
-enter the relay's address (for example
-one you [run yourself](https://github.com/ha-callback/relay#deploy)). Switching
-to a relay removes the saved keys and keeps your phones paired; open the
-Callback app on each phone afterwards so it registers with the relay.
+Phones are rung through Callback's push relay (`https://test-relay.clouddotdot.com`).
+To change that, open ⋯ → **Reconfigure** and choose:
+
+- **Callback's push relay**: the default, for the app from the App Store or
+  Google Play. Nothing to enter.
+- **Your own push relay**: your own build of the app
+  ([iOS](https://github.com/ha-callback/ios),
+  [Android](https://github.com/ha-callback/android)) and a relay you
+  [run yourself](https://github.com/ha-callback/relay#deploy) on your own
+  domain. Enter the relay's address.
+- **Your own build of the app without a relay**: rung directly.
+  Enter your APNs key (for your bundle ID) and/or your Firebase service
+  account.
+
+Switching removes any saved keys and keeps your phones paired; open the
+Callback app on each phone afterwards so it registers with the new relay.
 
 ## Pair a phone
 

@@ -347,7 +347,7 @@ async def _reconfigure_apple_key(hass: HomeAssistant, private_key: str):
     assert await async_setup_component(hass, "homeassistant", {})
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "reconfigure_keys"}
+        result["flow_id"], {"next_step_id": "reconfigure_local"}
     )
     base = {"team_id": "ABCDE12345", "key_id": "KEY1234567", "bundle_id": "a.b.c"}
     with (

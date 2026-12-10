@@ -14,7 +14,13 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 
-from custom_components.callback.const import DOMAIN
+from custom_components.callback.const import (
+    ANDROID_REPO_URL,
+    DEFAULT_RELAY_URL,
+    DOMAIN,
+    IOS_REPO_URL,
+    RELAY_REPO_URL,
+)
 from custom_components.callback.data import PhoneDevice
 from custom_components.callback.push import async_ring
 
@@ -61,10 +67,10 @@ async def test_relay_sent_to_phones_that_need_it(hass: HomeAssistant, hass_clien
     assert (await _devices(hass_client))["relay_url"] == RELAY
 
 
-async def test_no_relay_when_none_is_set(hass: HomeAssistant, hass_client) -> None:
+async def test_callbacks_relay_when_none_is_set(hass: HomeAssistant, hass_client) -> None:
     await _set_up(hass, data={}, options={})
 
-    assert "relay_url" not in await _devices(hass_client)
+    assert (await _devices(hass_client))["relay_url"] == DEFAULT_RELAY_URL
 
 
 async def test_no_relay_with_own_apns_key(hass: HomeAssistant, hass_client) -> None:
@@ -102,7 +108,7 @@ async def test_options_hide_relay_with_own_apns_key(hass: HomeAssistant) -> None
 async def _switch_to_relay(hass: HomeAssistant, entry, relay_url: str) -> dict[str, Any]:
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "reconfigure_relay"}
+        result["flow_id"], {"next_step_id": "reconfigure_custom_relay"}
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"relay_url": relay_url}
@@ -111,13 +117,17 @@ async def _switch_to_relay(hass: HomeAssistant, entry, relay_url: str) -> dict[s
     return result
 
 
-async def test_reconfigure_offers_own_keys_or_relay(hass: HomeAssistant) -> None:
+async def test_reconfigure_offers_three_ways_to_ring(hass: HomeAssistant) -> None:
     entry = await _set_up(hass, data=OWN_KEY, options={})
 
     result = await entry.start_reconfigure_flow(hass)
 
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["reconfigure_keys", "reconfigure_relay"]
+    assert result["menu_options"] == [
+        "reconfigure_default_relay",
+        "reconfigure_custom_relay",
+        "reconfigure_local",
+    ]
 
 
 async def test_switching_to_relay_forgets_own_keys(hass: HomeAssistant) -> None:
@@ -125,7 +135,7 @@ async def test_switching_to_relay_forgets_own_keys(hass: HomeAssistant) -> None:
 
     result = await _switch_to_relay(hass, entry, RELAY)
 
-    assert result["reason"] == "switched_to_relay"
+    assert result["reason"] == "switched_to_custom_relay"
     assert entry.data == {}
 
 
@@ -170,11 +180,79 @@ async def test_switching_to_relay_suggests_the_saved_relay(hass: HomeAssistant) 
 
     result = await entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "reconfigure_relay"}
+        result["flow_id"], {"next_step_id": "reconfigure_custom_relay"}
     )
 
     [field] = result["data_schema"].schema
     assert field.description == {"suggested_value": RELAY}
+
+
+async def _switch_to_default_relay(hass: HomeAssistant, entry) -> dict[str, Any]:
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_default_relay"}
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def _open(hass: HomeAssistant, step: str) -> dict[str, Any]:
+    entry = await _set_up(hass, data={}, options={})
+    result = await entry.start_reconfigure_flow(hass)
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+
+
+async def test_default_relay_asks_nothing(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+
+    result = await _switch_to_default_relay(hass, entry)
+
+    assert result["reason"] == "switched_to_default_relay"
+
+
+async def test_default_relay_forgets_own_keys(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+
+    await _switch_to_default_relay(hass, entry)
+
+    assert entry.data == {}
+
+
+async def test_default_relay_forgets_a_custom_relay(hass: HomeAssistant) -> None:
+    entry = await _set_up(hass, data={}, options={"caller_name": "House", "relay_url": RELAY})
+
+    await _switch_to_default_relay(hass, entry)
+
+    assert entry.options == {"caller_name": "House"}
+
+
+async def test_default_relay_tells_phones(hass: HomeAssistant, hass_client) -> None:
+    entry = await _set_up(hass, data=OWN_KEY, options={})
+
+    await _switch_to_default_relay(hass, entry)
+
+    assert (await _devices(hass_client))["relay_url"] == DEFAULT_RELAY_URL
+
+
+async def test_custom_relay_screen_links_to_the_relay_and_apps(hass: HomeAssistant) -> None:
+    result = await _open(hass, "reconfigure_custom_relay")
+
+    assert result["description_placeholders"] == {
+        "relay_repo": RELAY_REPO_URL,
+        "ios_repo": IOS_REPO_URL,
+        "android_repo": ANDROID_REPO_URL,
+    }
+
+
+async def test_local_screen_links_to_both_apps(hass: HomeAssistant) -> None:
+    result = await _open(hass, "reconfigure_local")
+
+    assert result["description_placeholders"] == {
+        "ios_repo": IOS_REPO_URL,
+        "android_repo": ANDROID_REPO_URL,
+    }
 
 
 async def test_phone_not_yet_on_the_relay_is_told_to_open_the_app(

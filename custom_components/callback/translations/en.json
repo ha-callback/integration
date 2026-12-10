@@ -4,13 +4,24 @@
       "reconfigure": {
         "title": "How should phones be rung?",
         "menu_options": {
-          "reconfigure_keys": "Directly, with my own Apple APNs key or Firebase service account (self-built app)",
-          "reconfigure_relay": "Through a push relay (App Store app, or a relay you run yourself)"
+          "reconfigure_default_relay": "Callback's push relay (recommended), using the app from the App Store or Google Play",
+          "reconfigure_custom_relay": "Your own push relay, with your own build of the app",
+          "reconfigure_local": "Your own build of the app without a relay"
         }
       },
-      "reconfigure_keys": {
-        "title": "Keys for a self-built app",
-        "description": "Fill in Apple, Android or both, for the phones you use.",
+      "reconfigure_custom_relay": {
+        "title": "Your own push relay",
+        "description": "You need your own build of the app: [iPhone, iPad, Mac and Vision Pro]({ios_repo}) or [Android]({android_repo}), and the relay running on your own domain: see [the relay on GitHub]({relay_repo}) for how to deploy it.",
+        "data": {
+          "relay_url": "Relay address"
+        },
+        "data_description": {
+          "relay_url": "The relay's full https address, e.g. https://relay.example.com."
+        }
+      },
+      "reconfigure_local": {
+        "title": "Fully local",
+        "description": "Home Assistant rings your phones directly, with no relay. You need your own build of the app: [iPhone, iPad, Mac and Vision Pro]({ios_repo}) or [Android]({android_repo}). Fill in Apple, Android or both, for the phones you use. Secrets left empty keep the saved ones.",
         "sections": {
           "apns": {
             "name": "Apple (APNs)",
@@ -30,16 +41,6 @@
             }
           }
         }
-      },
-      "reconfigure_relay": {
-        "title": "Push relay",
-        "description": "Your saved keys are removed and your phones stay paired. Open the Callback app on each phone afterwards so it registers with the relay; until then it can't be rung.",
-        "data": {
-          "relay_url": "Push relay"
-        },
-        "data_description": {
-          "relay_url": "The relay's full https address, e.g. https://relay.example.com."
-        }
       }
     },
     "error": {
@@ -53,8 +54,9 @@
     },
     "abort": {
       "single_instance_allowed": "Callback is already set up.",
-      "reconfigure_successful": "The keys were updated.",
-      "switched_to_relay": "Phones are now rung through the push relay. Open the Callback app on each phone so it registers with the relay."
+      "reconfigure_successful": "Phones are now rung directly with your keys.",
+      "switched_to_default_relay": "Phones are now rung through Callback's push relay. Open the Callback app on each phone so it registers with the relay.",
+      "switched_to_custom_relay": "Phones are now rung through your push relay. Open the Callback app on each phone so it registers with the relay."
     }
   },
   "options": {
@@ -76,7 +78,7 @@
           "barge_in_sensitivity": "How easily talking interrupts Home Assistant: 1 needs a second of clear speech, 5 reacts to a short word. Lower it if background noise or speakerphone echo cuts Home Assistant off.",
           "listen_tone": "When the phone beeps to say it's listening.",
           "greeting": "Said at the start of every call, e.g. \"Hi.\" Templates work, e.g. {{ 'Good morning' if now().hour < 12 else 'Hello' }}. Leave empty for no greeting.",
-          "relay_url": "The full https address of the push relay for the App Store app. Phones use it to receive calls. Leave empty if your phones push directly."
+          "relay_url": "Only for a push relay you run yourself, as its full https address. Leave empty to use Callback's push relay. Not used when your phones are rung directly."
         }
       }
     },

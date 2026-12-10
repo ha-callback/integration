@@ -32,6 +32,7 @@ from homeassistant.util import dt as dt_util
 from .const import (
     APP_OAUTH_CALLBACK,
     CONF_RELAY_URL,
+    DEFAULT_RELAY_URL,
     DOMAIN,
     SIGNAL_DEVICE_ADDED,
     URL_CALL_WS,
@@ -85,14 +86,15 @@ def satellite_entity_id(hass: HomeAssistant, device_id: str) -> str | None:
 
 
 def relay_url_for_phones(entry: CallbackConfigEntry) -> str | None:
-    """The relay phones should register with, only when they need one.
+    """The relay phones should register with, only when they need one:
+    the custom relay if one is set, otherwise Callback's own.
 
     With the user's own keys (APNs, Firebase) Home Assistant pushes
     directly, so phones send their push token instead.
     """
     if is_own_build(entry.data):
         return None
-    return entry.options.get(CONF_RELAY_URL) or None
+    return entry.options.get(CONF_RELAY_URL) or DEFAULT_RELAY_URL
 
 
 def _not_ready() -> web.Response:

@@ -22,8 +22,15 @@ CONF_BARGE_IN: Final = "barge_in"
 CONF_LISTEN_TONE: Final = "listen_tone"
 CONF_BARGE_IN_SENSITIVITY: Final = "barge_in_sensitivity"
 CONF_GREETING: Final = "greeting"
-# The push relay for the App Store app (sent to phones that need it).
+# The push relay for the App Store app (sent to phones that need it). Not set
+# means Callback's own relay, DEFAULT_RELAY_URL.
 CONF_RELAY_URL: Final = "relay_url"
+DEFAULT_RELAY_URL: Final = "https://test-relay.clouddotdot.com"
+
+# Linked from the Reconfigure screens.
+RELAY_REPO_URL: Final = "https://github.com/ha-callback/relay"
+IOS_REPO_URL: Final = "https://github.com/ha-callback/ios"
+ANDROID_REPO_URL: Final = "https://github.com/ha-callback/android"
 
 DEFAULT_RING_TIMEOUT: Final = 30
 DEFAULT_LINGER: Final = 6

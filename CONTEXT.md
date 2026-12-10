@@ -85,11 +85,12 @@ Needs Home Assistant 2026.12.0+ (`hacs.json`).
 custom_components/callback/
   __init__.py        setup; registers the actions in async_setup
   config_flow.py     setup (asks nothing: always the App Store / Play Store app
-                     through the relay), reconfigure (a menu, the developers'
-                     way in: own keys, an APNs key and/or Firebase service
-                     account in two form sections, where empty secrets keep
-                     the saved ones, or
-                     a push relay, which clears the keys, keeps phones and saves
+                     through the relay), reconfigure (a menu: Callback's
+                     relay, the default, which clears keys and relay_url;
+                     own relay; or fully local: own keys, an APNs key and/or
+                     Firebase service account in two form sections, where
+                     empty secrets keep the saved ones; the own relay
+                     clears the keys, keeps phones and saves
                      relay_url in the options), options
                      (incl. the push relay address, App Store mode only)
   assist_satellite.py  CallbackSatellite: one assist_satellite entity per phone;
@@ -201,6 +202,11 @@ actions is the frontend's and can't be turned off: no target means all phones.
   Firebase service account under Reconfigure. (Home Assistant deprecated
   Advanced mode for flows, `show_advanced_options` always returns True, so
   it can't hide the choice.)
+- 0.16.0: with no relay_url set, phones get DEFAULT_RELAY_URL
+  (test-relay.clouddotdot.com, const.py). Reconfigure offers Callback's
+  relay, your own relay, or fully local; the last two link to the app and
+  relay repos (description placeholders, since hassfest rejects URLs in
+  strings).
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

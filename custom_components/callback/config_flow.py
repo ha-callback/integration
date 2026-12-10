@@ -220,6 +220,7 @@ class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
                 "relay_repo": RELAY_REPO_URL,
                 "ios_repo": IOS_REPO_URL,
                 "android_repo": ANDROID_REPO_URL,
+                "example_url": "https://relay.example.com",
             },
             errors=errors,
         )

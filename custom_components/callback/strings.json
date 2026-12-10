@@ -19,7 +19,7 @@
           "relay_url": "Relay address"
         },
         "data_description": {
-          "relay_url": "The relay's full https address, e.g. https://relay.example.com."
+          "relay_url": "The relay's full https address, e.g. {example_url}."
         }
       },
       "reconfigure_local": {

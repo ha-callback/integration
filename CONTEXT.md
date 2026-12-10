@@ -174,6 +174,15 @@ The tests use the official `pytest-homeassistant==2026.12.0`. The old
 and pytest. Lint with `ruff check custom_components tests --select
 E,F,W,B,UP,SIM --ignore E501`.
 
+hassfest rules that have bitten us (pytest doesn't catch them; CI does):
+
+- No `device:` filter on an action's `target` in `services.yaml`. The
+  `entity:` filter (`integration: callback`, `domain: assist_satellite`)
+  already makes the picker offer only devices, areas and labels that hold a
+  phone.
+- No URLs in `strings.json` / `translations/en.json`, not even as examples:
+  pass them as `description_placeholders` (`{example_url}`, `{relay_repo}`).
+
 Tests simulate the phone over the real WebSocket (`tests/test_call_flow.py`:
 `_pair_and_register`, `_phone`, `FakeStream`, `fake_resolve`), and patch
 `async_pipeline_from_audio_stream` to script what speech-to-text "hears".

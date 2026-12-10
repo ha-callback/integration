@@ -243,6 +243,8 @@ async def test_custom_relay_screen_links_to_the_relay_and_apps(hass: HomeAssista
         "relay_repo": RELAY_REPO_URL,
         "ios_repo": IOS_REPO_URL,
         "android_repo": ANDROID_REPO_URL,
+        # hassfest doesn't allow addresses in strings, even as examples.
+        "example_url": "https://relay.example.com",
     }
 
 

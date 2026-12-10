@@ -207,6 +207,8 @@ actions is the frontend's and can't be turned off: no target means all phones.
   relay, your own relay, or fully local; the last two link to the app and
   relay repos (description placeholders, since hassfest rejects URLs in
   strings).
+- 0.16.1: the first Reconfigure option is shorter, with a second line
+  (menu_option_descriptions), so it isn't cut off.
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

@@ -4,9 +4,12 @@
       "reconfigure": {
         "title": "How should phones be rung?",
         "menu_options": {
-          "reconfigure_default_relay": "Callback's push relay (recommended), using the app from the App Store or Google Play",
+          "reconfigure_default_relay": "Callback's push relay (recommended)",
           "reconfigure_custom_relay": "Your own push relay, with your own build of the app",
           "reconfigure_local": "Your own build of the app without a relay"
+        },
+        "menu_option_descriptions": {
+          "reconfigure_default_relay": "Using the app from the App Store or Google Play. Nothing to enter."
         }
       },
       "reconfigure_custom_relay": {

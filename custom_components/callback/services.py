@@ -46,7 +46,7 @@ from homeassistant.helpers.target import (
     async_extract_referenced_entity_ids,
 )
 
-from .call import CALL_TRIGGER, CallSession
+from .call import CALL_SUBJECT, CALL_TRIGGER, CallSession
 from .const import DOMAIN
 
 if TYPE_CHECKING:
@@ -60,6 +60,10 @@ TARGET_KEYS = (ATTR_ENTITY_ID, ATTR_DEVICE_ID, ATTR_AREA_ID, ATTR_FLOOR_ID, ATTR
 
 _BASE = {
     **cv.ENTITY_SERVICE_FIELDS,
+    # Also call the phones signed in as these people's Home Assistant users.
+    vol.Optional("people"): vol.All(cv.ensure_list, [cv.entity_domain("person")]),
+    # Shown on the phone with the home's name; defaults per action.
+    vol.Optional("subject"): vol.All(cv.string, vol.Length(max=64)),
     vol.Optional("mode", default=MODE_FIRST): vol.In([MODE_FIRST, MODE_EVERYONE]),
     vol.Optional("preannounce", default=True): cv.boolean,
 }
@@ -310,19 +314,46 @@ def _async_targets(hass: HomeAssistant, call: ServiceCall) -> list[CallbackSatel
     if not satellites:
         raise ServiceValidationError("No phones are paired with Callback")
 
-    if not any(call.data.get(key) for key in TARGET_KEYS) or call.data.get(
-        ATTR_ENTITY_ID
-    ) in (ENTITY_MATCH_ALL, [ENTITY_MATCH_ALL]):
+    people: list[str] = call.data.get("people") or []
+    targeted = any(call.data.get(key) for key in TARGET_KEYS)
+    if call.data.get(ATTR_ENTITY_ID) in (ENTITY_MATCH_ALL, [ENTITY_MATCH_ALL]) or (
+        not targeted and not people
+    ):
         return satellites
 
-    selected = async_extract_referenced_entity_ids(hass, TargetSelection(call.data))
-    wanted = selected.referenced | selected.indirectly_referenced
-    chosen = [sat for sat in satellites if sat.entity_id in wanted]
+    wanted: set[str] = set()
+    if targeted:
+        selected = async_extract_referenced_entity_ids(hass, TargetSelection(call.data))
+        wanted = selected.referenced | selected.indirectly_referenced
+    users = _people_user_ids(hass, people)
+    devices = entry.runtime_data.devices
+    chosen = [
+        sat
+        for device_id, sat in entry.runtime_data.satellites.items()
+        if sat.entity_id in wanted
+        or ((device := devices.get(device_id)) is not None and device.user_id in users)
+    ]
     if not chosen:
         raise ServiceValidationError(
-            "None of the selected targets is a phone paired with Callback"
+            "None of the selected targets or people has a phone paired with Callback"
         )
     return chosen
+
+
+def _people_user_ids(hass: HomeAssistant, people: list[str]) -> set[str]:
+    """The Home Assistant users of these person entities."""
+    users: set[str] = set()
+    for entity_id in people:
+        state = hass.states.get(entity_id)
+        if state is None:
+            raise ServiceValidationError(f"{entity_id} doesn't exist")
+        if not (user_id := state.attributes.get("user_id")):
+            raise ServiceValidationError(
+                f"{state.name} has no Home Assistant user, so no phone is signed in "
+                "as them. Pick a user for them under Settings > People"
+            )
+        users.add(user_id)
+    return users
 
 
 async def _async_run(
@@ -335,9 +366,11 @@ async def _async_run(
         sats = _async_targets(hass, call)
     # Calls placed below (and in tasks started from here) say which action.
     token = CALL_TRIGGER.set(f"{call.domain}.{call.service}")
+    subject = CALL_SUBJECT.set(call.data.get("subject") or None)
     try:
         return await _async_run_action(call, action, sats)
     finally:
+        CALL_SUBJECT.reset(subject)
         CALL_TRIGGER.reset(token)
 
 

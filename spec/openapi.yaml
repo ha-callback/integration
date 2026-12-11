@@ -96,6 +96,15 @@ paths:
                 type: object
                 required: [devices]
                 properties:
+                  home_id:
+                    type: string
+                    description: This Home Assistant's instance id; pushes carry it as `home_id` (0.17+).
+                  home_name:
+                    type: string
+                    description: The home's name, as phones show it when it calls (0.17+).
+                  user_name:
+                    type: string
+                    description: The Home Assistant user the app is signed in as; actions' `people` ring this user's phones (0.17+).
                   relay_url:
                     type: string
                     format: uri
@@ -167,6 +176,39 @@ paths:
         "200": { $ref: "#/components/responses/Message" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/NotSetUp" }
+    patch:
+      operationId: updateDevice
+      summary: Rename the phone, or change its assist satellite's entity id (0.17+)
+      parameters:
+        - { name: device_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                entity_id:
+                  type: string
+                  pattern: "^assist_satellite\\.[a-z0-9_]+$"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_id, name, entity_id]
+                properties:
+                  device_id: { type: string }
+                  name: { type: string }
+                  entity_id: { type: [string, "null"] }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/NotSetUp" }
   /api/callback/calls:
     post:

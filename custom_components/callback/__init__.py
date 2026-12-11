@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    instance_id,
+)
 from homeassistant.helpers.typing import ConfigType
 
 from .apns import APNsClient
@@ -64,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> 
         fcm=fcm,
         devices=devices,
         pairing=PairingManager(hass),
+        home_id=await instance_id.async_get(hass),
     )
     entry.runtime_data.relays = RelayMonitor(hass, entry)
     # Not async_config_entry_first_refresh: an unreachable relay must not

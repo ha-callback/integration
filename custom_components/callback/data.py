@@ -20,9 +20,12 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     APP_URL_SCHEME,
+    CONF_CALLER_NAME,
     CONF_FCM_SERVICE_ACCOUNT,
     CONF_PRIVATE_KEY,
+    DEFAULT_SUBJECTS,
     DOMAIN,
+    LEGACY_CALLER_NAME,
     PAIRING_CODE_TTL,
     PAIRING_MAX_FAILURES,
     SIGNAL_DEVICE_UPDATED,
@@ -266,5 +269,25 @@ class CallbackData:
     pairing: PairingManager
     fcm: FCMClient | None = None  # only with the user's Firebase service account
     relays: RelayMonitor | None = None
+    # This Home Assistant's instance id: tells apps with several homes which
+    # home a call comes from.
+    home_id: str = ""
     calls: dict[str, CallSession] = field(default_factory=dict)
     satellites: dict[str, CallbackSatellite] = field(default_factory=dict)
+
+
+def home_name(hass: HomeAssistant, options: Mapping[str, Any]) -> str:
+    """The name phones show for this home: the Caller name option if set,
+    else the home's name (Settings > System > General)."""
+    name = str(options.get(CONF_CALLER_NAME) or "").strip()
+    if name and name != LEGACY_CALLER_NAME:
+        return name
+    return hass.config.location_name or LEGACY_CALLER_NAME
+
+
+def default_subject(trigger: str | None) -> str | None:
+    """The subject for a call placed by `trigger` ("callback.ask_question",
+    "assist_satellite.announce", "test_call"...), or None."""
+    if not trigger:
+        return None
+    return DEFAULT_SUBJECTS.get(trigger.rsplit(".", 1)[-1])

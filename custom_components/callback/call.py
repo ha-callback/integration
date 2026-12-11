@@ -45,6 +45,8 @@ PREROLL_BYTES = 32000 * 6 // 10
 # The action that is placing a call, e.g. "callback.ask_question", set by
 # whoever starts it so the phone can show why it was called.
 CALL_TRIGGER: ContextVar[str | None] = ContextVar("callback_call_trigger", default=None)
+# The subject an action asked for (shown on the phone with the home's name).
+CALL_SUBJECT: ContextVar[str | None] = ContextVar("callback_call_subject", default=None)
 
 class CallError(HomeAssistantError):
     """The call could not be completed."""

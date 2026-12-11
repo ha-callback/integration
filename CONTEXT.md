@@ -130,6 +130,9 @@ VAD threshold, ms of speech needed, hold-off after playback starts),
 
 ## The actions
 
+All three take any target, `people` (person entities: the phones signed in
+as their users) and `subject` (shown under the home's name while ringing).
+
 - `callback.announce`: call, say a message, hang up.
 - `callback.ask_question` ("Call and ask a question"): a structured dialogue,
   built fully in the UI. `answers` is an object selector list. Each answer has
@@ -218,6 +221,16 @@ actions is the frontend's and can't be turned off: no target means all phones.
   strings).
 - 0.16.1: the first Reconfigure option is shorter, with a second line
   (menu_option_descriptions), so it isn't cut off.
+- 0.16.2: hassfest fixes (no device filter on targets; no URL in strings).
+- 0.17.0: calls show the home's name (Caller name option, renamed Home name,
+  now defaults to Settings > System > General's name; the old default "Home
+  Assistant" counts as unset) and a `subject` (action field, defaults
+  Notification / Question / Conversation with AI / Test call), in the push
+  and in `call_info` (`home`, `home_id`, `subject`). Pushes carry `home_id`
+  (instance id) so multi-home apps know which home calls; `GET devices`
+  returns `home_id`, `home_name`, `user_name`. `PATCH
+  /api/callback/devices/{id}` renames the phone or changes its satellite's
+  entity id. Actions take `people` (person entities -> their users' phones).
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

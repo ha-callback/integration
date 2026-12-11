@@ -252,7 +252,10 @@ async def test_pair_register_and_ask_question(
     assert result["id"] == "yes"
     assert pushes[0][0] == "abcdef0123456789"
     assert pushes[0][2] is True  # sandbox
-    assert pushes[0][1]["caller"] == "Home Assistant"
+    # The home's name (Settings > System > General), and what it's about.
+    assert pushes[0][1]["caller"] == hass.config.location_name
+    assert pushes[0][1]["subject"] == "Question"
+    assert pushes[0][1]["home_id"] == setup.runtime_data.home_id != ""
     assert log[0] == "tone"  # preannounce
     assert "audio_start" in log
     assert ("audio_bytes", 6400) in log  # 0.2 s of 16 kHz 16-bit audio

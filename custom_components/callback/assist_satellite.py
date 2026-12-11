@@ -38,14 +38,13 @@ from homeassistant.helpers.template import Template
 
 from .apns import APNsError
 from .audio import async_open_tts_stream, async_read_tts
-from .call import CALL_TRIGGER, CallEndedError, CallError, CallSession
+from .call import CALL_SUBJECT, CALL_TRIGGER, CallEndedError, CallError, CallSession
 from .const import (
     AUDIO_CHANNELS,
     AUDIO_RATE,
     AUDIO_WIDTH,
     CONF_BARGE_IN,
     CONF_BARGE_IN_SENSITIVITY,
-    CONF_CALLER_NAME,
     CONF_GREETING,
     CONF_LINGER,
     CONF_LISTEN_TONE,
@@ -53,7 +52,6 @@ from .const import (
     CONNECT_GRACE,
     DEFAULT_BARGE_IN,
     DEFAULT_BARGE_IN_SENSITIVITY,
-    DEFAULT_CALLER_NAME,
     DEFAULT_GREETING,
     DEFAULT_LINGER,
     DEFAULT_LISTEN_TONE,
@@ -62,7 +60,7 @@ from .const import (
     HANGUP_DELAY,
     SIGNAL_DEVICE_ADDED,
 )
-from .data import CallbackConfigEntry, PhoneDevice
+from .data import CallbackConfigEntry, PhoneDevice, default_subject, home_name
 from .entity import CallbackEntity
 from .push import async_ring
 
@@ -233,11 +231,14 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         data.calls[call.call_id] = call
         self._call = call
 
-        payload = {
+        payload: dict[str, Any] = {
             "call_id": call.call_id,
-            "caller": self._option(CONF_CALLER_NAME, DEFAULT_CALLER_NAME),
+            "caller": call.info["home"],
             "ring_timeout": ring_timeout,
+            "home_id": data.home_id,
         }
+        if subject := call.info.get("subject"):
+            payload["subject"] = subject
         try:
             await async_ring(self.hass, data, device, payload)
         except APNsError as err:
@@ -436,7 +437,15 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         assistant answers it. An action (see CALL_TRIGGER) names itself;
         `trigger` is the fallback.
         """
-        info: dict[str, Any] = {"trigger": CALL_TRIGGER.get() or trigger}
+        trigger = CALL_TRIGGER.get() or trigger
+        info: dict[str, Any] = {
+            "trigger": trigger,
+            # Shown on the phone: the home's name, and what the call is about.
+            "home": home_name(self.hass, self._entry.options),
+            "home_id": self._entry.runtime_data.home_id,
+        }
+        if subject := CALL_SUBJECT.get() or default_subject(trigger):
+            info["subject"] = subject
         try:
             pipeline = async_get_pipeline(self.hass, self._resolve_pipeline())
         except Exception:  # noqa: BLE001 - the call works without it

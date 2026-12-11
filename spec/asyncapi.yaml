@@ -9,9 +9,13 @@ info:
     `receive` = phone → Home Assistant.
 
     Lifecycle
-    1. Home Assistant sends a push (`call_id`, `caller`, `ring_timeout`); the
-       phone shows an incoming call and immediately connects, sending
-       `ringing`.
+    1. Home Assistant sends a push (`call_id`, `caller` = the home's name,
+       `ring_timeout`, and since 0.17 `home_id` and `subject`); the phone
+       shows an incoming call and immediately connects, sending `ringing`.
+       An app signed in to several homes connects to the home whose
+       `home_id` (from `GET /api/callback/devices`) matches; without one (an
+       older relay drops it), it tries each home: only the right one accepts
+       the call's WebSocket.
     2. If another phone answers first, Home Assistant sends `cancel`
        (`answered_elsewhere`) and closes the socket.
     3. When the user answers and the phone's audio is running, the phone
@@ -239,6 +243,20 @@ components:
               `assist_satellite.announce`, `assist_satellite.ask_question`,
               `assist_satellite.start_conversation`, `test_call` (the Test call
               button), `app` (the phone called Home Assistant) or `unknown`.
+          home:
+            type: string
+            description: The home's name (the integration's Home name option, else Home Assistant's location name).
+          home_id:
+            type: string
+            description: This Home Assistant's instance id (as in `GET /api/callback/devices`).
+          subject:
+            type: string
+            maxLength: 64
+            description: |
+              What the call is about, shown with the home's name: the action's
+              `subject`, else `Notification` (announce), `Question`
+              (ask_question), `Conversation with AI` (start_conversation) or
+              `Test call`. Missing for calls from the app.
           assistant:
             type: object
             description: The phone's assistant (Assist pipeline); missing if it couldn't be read.

@@ -35,6 +35,7 @@ from .const import (
     CONF_BARGE_IN_SENSITIVITY,
     CONF_BUNDLE_ID,
     CONF_CALLER_NAME,
+    LEGACY_CALLER_NAME,
     CONF_FCM_SERVICE_ACCOUNT,
     CONF_GREETING,
     CONF_KEY_ID,
@@ -146,6 +147,11 @@ def _is_https_url(text: str) -> bool:
 def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     """Trimmed, without empty fields."""
     return {k: v.strip() for k, v in user_input.items() if v and v.strip()}
+
+
+def _caller_name(value: str) -> str:
+    """The Caller name option to show: empty when it's the old default."""
+    return "" if value == LEGACY_CALLER_NAME else value
 
 
 class CallbackConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -270,6 +276,8 @@ class CallbackOptionsFlow(OptionsFlow):
         if user_input is not None:
             # An emptied (optional) greeting means no greeting.
             user_input.setdefault(CONF_GREETING, "")
+            # An emptied home name means the home's own name.
+            user_input[CONF_CALLER_NAME] = user_input.get(CONF_CALLER_NAME, "").strip()
             if uses_relay:
                 relay_url = user_input.get(CONF_RELAY_URL, "").strip().rstrip("/")
                 user_input[CONF_RELAY_URL] = relay_url
@@ -293,9 +301,14 @@ class CallbackOptionsFlow(OptionsFlow):
             errors=errors,
             data_schema=vol.Schema(
                 {
-                    vol.Required(
+                    # Empty: the home's name (Settings > System > General).
+                    vol.Optional(
                         CONF_CALLER_NAME,
-                        default=opts.get(CONF_CALLER_NAME, DEFAULT_CALLER_NAME),
+                        description={
+                            "suggested_value": _caller_name(
+                                opts.get(CONF_CALLER_NAME, DEFAULT_CALLER_NAME)
+                            )
+                        },
                     ): str,
                     vol.Optional(
                         CONF_GREETING,

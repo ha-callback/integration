@@ -23,7 +23,7 @@ from homeassistant.components.http import (
 from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.components.http.data_validator import RequestDataValidator
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -43,7 +43,7 @@ from .const import (
     URL_OAUTH_REDIRECT,
     URL_PAIR,
 )
-from .data import CallbackConfigEntry, PhoneDevice, is_own_build
+from .data import CallbackConfigEntry, PhoneDevice, home_name, is_own_build
 from .entity import phone_device_info
 
 _LOGGER = logging.getLogger(__name__)
@@ -212,6 +212,11 @@ class DevicesView(HomeAssistantView):
             return _not_ready()
         user: User = request[KEY_HASS_USER]
         body: dict[str, Any] = {
+            # Which home this is, for apps signed in to several.
+            "home_id": entry.runtime_data.home_id,
+            "home_name": home_name(hass, entry.options),
+            # Who the app is signed in as: calls to this person ring it.
+            "user_name": user.name,
             "devices": [
                 {
                     "device_id": d.device_id,
@@ -330,6 +335,53 @@ class DeviceView(HomeAssistantView):
             )
         entry.runtime_data.devices.async_remove(device_id)
         return self.json_message("Removed")
+
+    @RequestDataValidator(
+        vol.Schema(
+            {
+                vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(1, 100)),
+                vol.Optional("entity_id"): vol.All(str, vol.Strip, vol.Lower),
+            }
+        )
+    )
+    async def patch(
+        self, request: web.Request, data: dict[str, Any], device_id: str
+    ) -> web.Response:
+        """Rename the phone, or change its assist satellite's entity id."""
+        hass = request.app[KEY_HASS]
+        if (entry := get_loaded_entry(hass)) is None:
+            return _not_ready()
+        store = entry.runtime_data.devices
+        device = store.get(device_id)
+        if device is None:
+            return self.json_message("Unknown device", HTTPStatus.NOT_FOUND)
+        if not _may_use(request[KEY_HASS_USER], device):
+            return self.json_message("Not your device", HTTPStatus.FORBIDDEN)
+
+        entity_id = satellite_entity_id(hass, device_id)
+        if (new_id := data.get("entity_id")) and new_id != entity_id:
+            if entity_id is None:
+                return self.json_message("Phone not ready", HTTPStatus.SERVICE_UNAVAILABLE)
+            if not new_id.startswith("assist_satellite.") or not valid_entity_id(new_id):
+                return self.json_message(
+                    "The entity id must look like assist_satellite.my_phone",
+                    HTTPStatus.BAD_REQUEST,
+                )
+            try:
+                er.async_get(hass).async_update_entity(entity_id, new_entity_id=new_id)
+            except ValueError as err:
+                return self.json_message(str(err), HTTPStatus.CONFLICT)
+            entity_id = new_id
+
+        if (name := data.get("name")) and name != device.name:
+            device.name = name
+            store.async_upsert(device)
+            dr.async_get(hass).async_get_or_create(
+                config_entry_id=entry.entry_id, **phone_device_info(device)
+            )
+        return self.json(
+            {"device_id": device_id, "name": device.name, "entity_id": entity_id}
+        )
 
 
 class StartCallView(HomeAssistantView):

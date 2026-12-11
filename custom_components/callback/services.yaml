@@ -4,6 +4,16 @@ announce:
       integration: callback
       domain: assist_satellite
   fields:
+    people:
+      example: person.alex
+      selector:
+        entity:
+          domain: person
+          multiple: true
+    subject:
+      example: "Notification"
+      selector:
+        text:
     message:
       required: true
       example: "The washing machine is done."
@@ -28,6 +38,16 @@ ask_question:
       integration: callback
       domain: assist_satellite
   fields:
+    people:
+      example: person.alex
+      selector:
+        entity:
+          domain: person
+          multiple: true
+    subject:
+      example: "Question"
+      selector:
+        text:
     question:
       required: true
       example: "The bedroom lights are on. Should I turn them off?"
@@ -99,6 +119,16 @@ start_conversation:
       integration: callback
       domain: assist_satellite
   fields:
+    people:
+      example: person.alex
+      selector:
+        entity:
+          domain: person
+          multiple: true
+    subject:
+      example: "Conversation with AI"
+      selector:
+        text:
     start_message:
       required: true
       example: "Nobody is home and the living room AC is still on. Should I turn it off?"

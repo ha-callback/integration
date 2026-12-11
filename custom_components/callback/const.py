@@ -36,7 +36,18 @@ DEFAULT_RING_TIMEOUT: Final = 30
 DEFAULT_LINGER: Final = 6
 # Pause before hanging up when nothing follows (seconds), e.g. the test call.
 HANGUP_DELAY: Final = 0.3
-DEFAULT_CALLER_NAME: Final = "Home Assistant"
+# Empty: the home's name from Settings > System > General (location_name).
+DEFAULT_CALLER_NAME: Final = ""
+# What versions before 0.17 stored as the default; treated as "not set".
+LEGACY_CALLER_NAME: Final = "Home Assistant"
+# Shown under the home's name when a call rings, unless an action sets
+# `subject`. Keyed by the action (or trigger) that placed the call.
+DEFAULT_SUBJECTS: Final[dict[str, str]] = {
+    "announce": "Notification",
+    "ask_question": "Question",
+    "start_conversation": "Conversation with AI",
+    "test_call": "Test call",
+}
 DEFAULT_BARGE_IN: Final = True
 DEFAULT_BARGE_IN_SENSITIVITY: Final = 2
 # Interruption sensitivity, 1 (hardest to interrupt) to 5 (easiest):

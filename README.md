@@ -50,7 +50,8 @@ automation ──► callback.ask_question ──► Callback integration
 2. Settings → Devices & services → Add integration → **Callback**. There's
    nothing to enter: it's set up for the Callback app from the App Store and
    Google Play.
-3. Options (⋯ → Configure): caller name, ring time, and how long the line
+3. Options (⋯ → Configure): the home name phones show (empty: your home's
+   name from Settings → System → General), ring time, and how long the line
    stays open after the last message so the next action in the same
    automation reuses the call.
 
@@ -144,6 +145,25 @@ The target picker lists the areas, devices and labels that have a phone in
 them, so to call "everyone in the kitchen", put the phone's device in that
 area (or give it a label) under Settings > Devices & services.
 `response_variable` is optional: leave it out when you don't need the answer.
+
+**People**: `people` (person entities) also calls the phones signed in as
+those people's Home Assistant users, together with any target. A phone is
+linked to the user it signed in as, by logging in or with a QR code (the
+code pairs the phone as whoever pressed *New pairing code*). The person must
+have a user under Settings → People.
+
+**Subject**: while a phone rings it shows the home's name and the call's
+subject. The default is the action's: *Notification* (announce), *Question*
+(ask_question), *Conversation with AI* (start_conversation). Set `subject`
+(up to 64 characters) for your own:
+
+```yaml
+- action: callback.announce
+  data:
+    people: [person.alex]
+    subject: Laundry
+    message: The washing machine is done.
+```
 
 | Action | Returns |
 | --- | --- |

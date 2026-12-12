@@ -18,7 +18,7 @@ from custom_components.callback.data import default_subject, home_name
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _pair_and_register,
+    _sign_in_and_register,
     _phone,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
@@ -55,7 +55,7 @@ async def test_home_name_and_default_subject(
     hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth  # noqa: F811
 ) -> None:
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     hass.config.location_name = "Sunny Villa"
 
     pushes = await _announce(hass, client, access, entity_id=SATELLITE)
@@ -69,7 +69,7 @@ async def test_subject_and_home_name_overrides(
     hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth  # noqa: F811
 ) -> None:
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     hass.config_entries.async_update_entry(
         setup, options={**setup.options, "caller_name": "The Beach House"}
     )
@@ -104,7 +104,7 @@ async def test_people_call_their_phones(
 ) -> None:
     """The phone signed in as Alex's user is rung for person.alex."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     hass.states.async_set("person.alex", "home", {"user_id": hass_admin_user.id})
     hass.states.async_set("person.sam", "home", {"user_id": "someone-else"})
     hass.states.async_set("person.guest", "home", {"friendly_name": "Guest"})
@@ -121,7 +121,7 @@ async def test_devices_list_names_the_home_and_user(
     hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth  # noqa: F811
 ) -> None:
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     hass.config.location_name = "Sunny Villa"
 
     resp = await client.get(
@@ -138,7 +138,7 @@ async def test_rename_phone_and_entity_id(
     hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth  # noqa: F811
 ) -> None:
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     headers = {"Authorization": f"Bearer {access}"}
     url = f"/api/callback/devices/{DEVICE_ID}"
 

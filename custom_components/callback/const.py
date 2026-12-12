@@ -70,8 +70,6 @@ DEFAULT_GREETING: Final = "Hi."
 # refresh its token and open the audio WebSocket after the user answers.
 CONNECT_GRACE: Final = 20
 
-PAIRING_CODE_TTL: Final = 600  # seconds
-PAIRING_MAX_FAILURES: Final = 5
 
 # Audio exchanged with the phone: 16 kHz, 16-bit, mono PCM (little endian).
 AUDIO_RATE: Final = 16000
@@ -84,9 +82,7 @@ APP_URL_SCHEME: Final = "hacallback"
 SIGNAL_DEVICE_ADDED: Final = f"{DOMAIN}_device_added"
 # Formatted with the device id: registration details or last call changed.
 SIGNAL_DEVICE_UPDATED: Final = f"{DOMAIN}_device_updated_{{}}"
-SIGNAL_PAIRING_UPDATED: Final = f"{DOMAIN}_pairing_updated"
 
-URL_PAIR: Final = "/api/callback/pair"
 URL_OAUTH_REDIRECT: Final = "/api/callback/oauth/redirect"
 # Where URL_OAUTH_REDIRECT sends the browser: the app's sign-in sheet
 # (ASWebAuthenticationSession) intercepts this scheme.

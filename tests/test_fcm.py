@@ -20,7 +20,7 @@ from custom_components.callback.assist_satellite import CallbackSatellite
 from custom_components.callback.const import DOMAIN
 from custom_components.callback.fcm import parse_service_account
 
-from .test_call_flow import EXTERNAL_URL, _p8, _pair_and_register, fake_resolve
+from .test_call_flow import EXTERNAL_URL, _p8, _sign_in_and_register, fake_resolve
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 SEND_URL = "https://fcm.googleapis.com/v1/projects/my-project/messages:send"
@@ -81,7 +81,7 @@ async def _set_up(hass: HomeAssistant, data: dict[str, Any]) -> MockConfigEntry:
 
 
 async def _register_pixel(hass, entry, hass_admin_user, client) -> None:
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
     resp = await client.post(
         "/api/callback/devices",
         headers={"Authorization": f"Bearer {access}"},

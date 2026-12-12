@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
+    entity_registry as er,
     instance_id,
 )
 from homeassistant.helpers.typing import ConfigType
@@ -21,7 +22,7 @@ from .const import (
     CONF_TEAM_ID,
     DOMAIN,
 )
-from .data import CallbackConfigEntry, CallbackData, DeviceStore, PairingManager
+from .data import CallbackConfigEntry, CallbackData, DeviceStore
 from .http import async_register_views
 from .status import RelayMonitor
 from .services import async_register_services
@@ -30,7 +31,6 @@ PLATFORMS = [
     Platform.ASSIST_SATELLITE,
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
-    Platform.IMAGE,
     Platform.SELECT,
     Platform.SENSOR,
 ]
@@ -67,7 +67,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> 
         apns=apns,
         fcm=fcm,
         devices=devices,
-        pairing=PairingManager(hass),
         home_id=await instance_id.async_get(hass),
     )
     entry.runtime_data.relays = RelayMonitor(hass, entry)
@@ -83,6 +82,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> 
             dev_reg.async_update_device(
                 dev_entry.id, remove_config_entry_id=entry.entry_id
             )
+
+    # QR pairing was removed in 0.18: drop its button and image.
+    ent_reg = er.async_get(hass)
+    for platform, suffix in (("button", "new_pairing_code"), ("image", "pairing_qr")):
+        if entity_id := ent_reg.async_get_entity_id(
+            platform, DOMAIN, f"{entry.entry_id}-{suffix}"
+        ):
+            ent_reg.async_remove(entity_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
@@ -100,7 +107,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: CallbackConfigEntry) ->
         await call.async_hangup("unavailable")
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
-        data.pairing.async_clear(notify=False)
         await data.devices.async_flush()
         if data.apns is not None:
             await data.apns.async_close()

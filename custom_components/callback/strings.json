@@ -108,16 +108,8 @@
       }
     },
     "button": {
-      "new_pairing_code": {
-        "name": "New pairing code"
-      },
       "test_call": {
         "name": "Test call"
-      }
-    },
-    "image": {
-      "pairing_qr": {
-        "name": "Pairing QR code"
       }
     },
     "select": {

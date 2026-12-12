@@ -18,7 +18,7 @@ from custom_components.callback.audio import SpeechDetector
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _pair_and_register,
+    _sign_in_and_register,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
 )
@@ -61,7 +61,7 @@ async def test_barge_in_during_question(
 ) -> None:
     """Talking over the question stops it and starts the caller's turn."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     # Most sensitive: 0.3 s of speech, 0.4 s after the question starts.
     hass.config_entries.async_update_entry(
         setup, options={**setup.options, "barge_in_sensitivity": 5}
@@ -168,7 +168,7 @@ async def test_reply_streams_while_generated(
 ) -> None:
     """An AI reply is played as it's produced (intent-progress), not after."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     messages: list = []
     tasks = []
     first_piece = asyncio.Event()
@@ -251,7 +251,7 @@ async def test_listen_tone_policy(
 ) -> None:
     """'first' beeps only on the first turn of a call; 'never' never does."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     headers = {"Authorization": f"Bearer {access}"}
 
     async def run(policy: str) -> list[bool]:

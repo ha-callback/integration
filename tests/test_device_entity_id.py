@@ -6,7 +6,7 @@ from homeassistant.core import HomeAssistant
 
 from .test_call_flow import (
     SATELLITE,
-    _pair_and_register,
+    _sign_in_and_register,
     setup,  # noqa: F401  (fixture)
 )
 
@@ -15,7 +15,7 @@ NEW_PHONE = "99999999-0000-0000-0000-000000000009"
 
 async def _signed_in(hass, setup, hass_admin_user, hass_client_no_auth):  # noqa: F811
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     return client, {"Authorization": f"Bearer {access}"}
 
 

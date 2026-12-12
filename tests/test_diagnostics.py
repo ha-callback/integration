@@ -14,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 
 from custom_components.callback.const import DOMAIN
 
-from .test_call_flow import _pair_and_register, setup  # noqa: F401
+from .test_call_flow import _sign_in_and_register, setup  # noqa: F401
 
 DEVICE_ID = "11111111-2222-3333-4444-555555555555"
 
@@ -44,7 +44,7 @@ async def test_device_details_and_sensors(
     """The device page shows the phone; diagnostic sensors show push state."""
     entry = setup
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
     await _register(client, access, voip_token="abcdef0123456789", sandbox=True)
     await hass.async_block_till_done()
 
@@ -99,7 +99,7 @@ async def test_relay_connectivity(
     """The relay sensor checks /healthz of the relays the phones use."""
     entry = setup
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
 
     aioclient_mock.get("https://relay.example.com/healthz", status=503)
     await _register(
@@ -127,7 +127,7 @@ async def test_diagnostics_redact_secrets(
     """Diagnostics show the setup and phones without secrets."""
     entry = setup
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
     await _register(client, access, voip_token="abcdef0123456789")
     await hass.async_block_till_done()
 

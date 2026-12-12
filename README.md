@@ -72,20 +72,12 @@ To change that, open ⋯ → **Reconfigure** and choose:
 Switching removes any saved keys and keeps your phones paired; open the
 Callback app on each phone afterwards so it registers with the new relay.
 
-## Pair a phone
+## Add a phone
 
-In the app, either:
-
-- **QR code** (iPhone, iPad, Android): open the **Callback** device in
-  Home Assistant, press **New pairing code**, and scan the **Pairing QR
-  code**. The code works once, expires after 10 minutes, and links the phone
-  to the Home Assistant user who pressed the button.
-- **Pairing link** (Mac, Apple Vision Pro, which have no usable camera for
-  this): pressing **New pairing code** also posts a Home Assistant
-  notification with the link. Open it on that device, or copy it and use
-  **Paste pairing link** in the app.
-- **Username and password**: enter the Home Assistant URL and sign in. Two-factor
-  codes are supported.
+In the app, press **Log in with Home Assistant**, enter your Home Assistant's
+address, and sign in on its own login page (two-factor codes work). The phone
+is linked to the user you sign in as. To add another home, press **+** on the
+Homes tab.
 
 Each phone becomes a device with:
 
@@ -148,8 +140,7 @@ area (or give it a label) under Settings > Devices & services.
 
 **People**: `people` (person entities) also calls the phones signed in as
 those people's Home Assistant users, together with any target. A phone is
-linked to the user it signed in as, by logging in or with a QR code (the
-code pairs the phone as whoever pressed *New pairing code*). The person must
+linked to the user it signed in as. The person must
 have a user under Settings → People.
 
 **Subject**: while a phone rings it shows the home's name and the call's
@@ -362,16 +353,15 @@ turn-by-turn behaviour.
   you answer, Home Assistant streams TTS audio, the phone beeps when it's your
   turn and streams the microphone (with echo cancellation). The Assist
   pipeline's voice activity detection decides when you've finished speaking.
-- **Sign-in**: the apps use Home Assistant's own login API (`/auth/login_flow`
-  → `/auth/token`) with the server's URL as client id, so no extra hosting is
-  needed. QR pairing exchanges a single-use code for the same kind of
-  refresh token. Failed code attempts count toward Home Assistant's IP ban.
+- **Sign-in**: the apps open Home Assistant's own login page (OAuth with
+  PKCE, `/auth/authorize` → `/auth/token`) with the server's URL as client id,
+  so no extra hosting is needed. QR pairing was removed in 0.18.
 
 ## Protocol specification
 
 The contract between this integration and the apps:
 
-- [`spec/openapi.yaml`](spec/openapi.yaml): HTTP API (pairing, device
+- [`spec/openapi.yaml`](spec/openapi.yaml): HTTP API (device
   registration, declining, the call WebSocket's URL). OpenAPI 3.1.
 - [`spec/asyncapi.yaml`](spec/asyncapi.yaml): messages on the call WebSocket,
   plus the call lifecycle. AsyncAPI 3.0.
@@ -393,7 +383,7 @@ pip install -r requirements_test.txt
 pytest
 ```
 
-The tests pair a phone by QR code, register phones, ring one / several / all
+The tests sign a phone in, register phones, ring one / several / all
 of them against simulated apps over the real WebSocket, and check the
 contract with the specs. APNs, the relay and the speech engines are stubbed.
 

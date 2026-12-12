@@ -1,4 +1,4 @@
-"""End-to-end: pair a phone by QR code, register it, and call it."""
+"""End-to-end: sign a phone in, register it, and call it."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import asyncio
 import io
 import json
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlparse
 import wave
 
 from cryptography.hazmat.primitives import serialization
@@ -16,7 +15,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
 from homeassistant.components.assist_satellite import AssistSatelliteAnnouncement
-from homeassistant.core import Context, HomeAssistant
+from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
@@ -106,36 +105,13 @@ async def setup(hass: HomeAssistant):
     return entry
 
 
-async def _pair_and_register(hass, entry, hass_admin_user, client) -> str:
-    await hass.services.async_call(
-        "button",
-        "press",
-        {"entity_id": "button.callback_new_pairing_code"},
-        blocking=True,
-        context=Context(user_id=hass_admin_user.id),
+async def _sign_in_and_register(hass, entry, hass_admin_user, client) -> str:
+    """Sign in as the app does after "Log in with Home Assistant" (a normal
+    refresh token for the server's origin), then register the phone."""
+    refresh = await hass.auth.async_create_refresh_token(
+        hass_admin_user, client_id=f"{EXTERNAL_URL}/"
     )
-    payload = entry.runtime_data.pairing.qr_payload
-    # The same link is offered as a notification for camera-less devices.
-    from homeassistant.components.persistent_notification import _async_get_or_create_notifications
-
-    notes = _async_get_or_create_notifications(hass)
-    assert payload in notes["callback_pairing"]["message"]
-    parsed = urlparse(payload)
-    assert parsed.scheme == "hacallback"
-    query = parse_qs(parsed.query)
-    assert query["url"] == [EXTERNAL_URL]
-    code = query["code"][0]
-
-    body = {"code": code, "client_id": f"{EXTERNAL_URL}/"}
-    resp = await client.post("/api/callback/pair", json=body)
-    assert resp.status == 200, await resp.text()
-    tokens = await resp.json()
-    assert tokens["refresh_token"] and tokens["access_token"]
-
-    # Codes are single use, and the notification goes away once used.
-    assert "callback_pairing" not in _async_get_or_create_notifications(hass)
-    resp = await client.post("/api/callback/pair", json=body)
-    assert resp.status == 401
+    tokens = {"access_token": hass.auth.async_create_access_token(refresh)}
 
     access = tokens["access_token"]
     resp = await client.post(
@@ -198,13 +174,13 @@ async def _phone(
     await ws.close()
 
 
-async def test_pair_register_and_ask_question(
+async def test_sign_in_register_and_ask_question(
     hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth
 ) -> None:
     """The phone is rung, hears the question, answers, and the call ends."""
     entry = setup
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
 
     log: list = []
     pushes: list = []
@@ -287,7 +263,7 @@ async def test_declined_call_raises(
     """Declining on the phone fails the action instead of waiting."""
     entry = setup
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
 
     async def fake_push(self, token, payload, *, sandbox):
         async def decline():
@@ -317,14 +293,16 @@ async def test_declined_call_raises(
     assert not entry.runtime_data.calls
 
 
-async def test_bad_pairing_code(hass: HomeAssistant, setup, hass_client_no_auth):
-    """Wrong codes are rejected."""
+async def test_no_qr_pairing(hass: HomeAssistant, setup, hass_client_no_auth):
+    """QR pairing is gone (0.18): no endpoint, button or image."""
     client = await hass_client_no_auth()
     resp = await client.post(
         "/api/callback/pair",
         json={"code": "nope", "client_id": f"{EXTERNAL_URL}/"},
     )
-    assert resp.status == 401
+    assert resp.status == 404
+    assert hass.states.get("button.callback_new_pairing_code") is None
+    assert hass.states.get("image.callback_pairing_qr_code") is None
 
 
 async def test_apns_jwt(hass: HomeAssistant) -> None:
@@ -381,7 +359,7 @@ async def test_start_conversation_multi_turn(
 
     entry = setup
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
 
     log: list = []
     phone_tasks: list = []
@@ -479,7 +457,7 @@ async def test_ring_via_relay(
     assert entry.runtime_data.apns is None
 
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
     device_id = "11111111-2222-3333-4444-555555555555"
     resp = await client.post(
         "/api/callback/devices",
@@ -525,7 +503,7 @@ async def test_registration_rejects_http_push_url(
 ) -> None:
     """Relays must be HTTPS."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     resp = await client.post(
         "/api/callback/devices",
         headers={"Authorization": f"Bearer {access}"},
@@ -539,26 +517,20 @@ async def test_registration_rejects_http_push_url(
     assert resp.status == 400
 
 
-async def test_pairing_image(hass: HomeAssistant, setup, hass_admin_user) -> None:
-    """No code: a plain hint image (not a QR). After pressing: the QR code."""
-    from homeassistant.components.image import async_get_image
+async def test_old_pairing_entities_removed(hass: HomeAssistant, setup) -> None:
+    """Installs from before 0.18 lose the pairing button and QR image."""
+    from homeassistant.helpers import entity_registry as er
 
-    image = await async_get_image(hass, "image.callback_pairing_qr_code")
-    assert image.content_type == "image/svg+xml"
-    assert b"New pairing code" in image.content
-    assert b"\\u" not in image.content
-
-    await hass.services.async_call(
-        "button",
-        "press",
-        {"entity_id": "button.callback_new_pairing_code"},
-        blocking=True,
-        context=Context(user_id=hass_admin_user.id),
-    )
+    ent_reg = er.async_get(hass)
+    for platform, suffix in (("button", "new_pairing_code"), ("image", "pairing_qr")):
+        ent_reg.async_get_or_create(
+            platform, DOMAIN, f"{setup.entry_id}-{suffix}", config_entry=setup
+        )
+    assert await hass.config_entries.async_reload(setup.entry_id)
     await hass.async_block_till_done()
-    image = await async_get_image(hass, "image.callback_pairing_qr_code")
-    assert image.content_type == "image/png"
-    assert image.content.startswith(b"\x89PNG")
+
+    assert ent_reg.async_get_entity_id("button", DOMAIN, f"{setup.entry_id}-new_pairing_code") is None
+    assert ent_reg.async_get_entity_id("image", DOMAIN, f"{setup.entry_id}-pairing_qr") is None
 
 
 async def test_oauth_redirect(hass: HomeAssistant, setup, hass_client_no_auth) -> None:
@@ -622,7 +594,7 @@ async def test_tts_failure_does_not_ring(
 ) -> None:
     """Speech is made before ringing; if TTS fails the phone is not called."""
     client = await hass_client_no_auth()
-    await _pair_and_register(hass, setup, hass_admin_user, client)
+    await _sign_in_and_register(hass, setup, hass_admin_user, client)
     pushes: list = []
 
     async def fake_push(self, token, payload, *, sandbox):
@@ -649,7 +621,7 @@ async def test_app_started_open_call(
 ) -> None:
     """The app calls Home Assistant; the conversation stays open until silence."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     headers = {"Authorization": f"Bearer {access}"}
     device_id = "11111111-2222-3333-4444-555555555555"
     contexts: list = []
@@ -736,7 +708,7 @@ async def test_test_call_hangs_up_without_lingering(
     """The test call ends right after its message, not after the linger time."""
     entry = setup
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, entry, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, entry, hass_admin_user, client)
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, "linger": 600}
     )

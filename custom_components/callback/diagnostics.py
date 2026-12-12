@@ -70,7 +70,6 @@ async def async_get_config_entry_diagnostics(
         "config": async_redact_data(dict(entry.data), TO_REDACT),
         "options": dict(entry.options),
         "push_relays": _relays(entry),
-        "pairing_code_active": data.pairing.active,
         "active_calls": len(data.calls),
         "phones": [_phone(entry, device) for device in data.devices],
     }

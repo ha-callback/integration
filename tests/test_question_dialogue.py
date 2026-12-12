@@ -17,7 +17,7 @@ from custom_components.callback.const import DOMAIN
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _pair_and_register,
+    _sign_in_and_register,
     _phone,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
@@ -102,7 +102,7 @@ async def _ask(hass, client, access, said: list[str], **extra):
 async def phone(hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth):  # noqa: F811
     hass.states.async_set(LIGHT, "on", {"friendly_name": "Bedroom 3 downlights", "brightness": 255})
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     recorded: list[ServiceCall] = []
     hass.services.async_register("test", "record", recorded.append)
     return client, access, recorded

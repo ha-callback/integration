@@ -7,11 +7,10 @@ info:
     server running the `callback` custom integration.
 
     Authentication uses Home Assistant's own OAuth tokens. Apps obtain them
-    either with "Sign in with Home Assistant" (OAuth authorization code + PKCE
-    via `/auth/authorize` and `/auth/token`, with
-    `GET /api/callback/oauth/redirect` as redirect URI) or with a one-time
-    pairing code (`POST /api/callback/pair`). Either way the client id is the server's
-    origin with a trailing slash (e.g. `https://ha.example.com/`) and
+    with "Log in with Home Assistant" (OAuth authorization code + PKCE via
+    `/auth/authorize` and `/auth/token`, with
+    `GET /api/callback/oauth/redirect` as redirect URI). The client id is the
+    server's origin with a trailing slash (e.g. `https://ha.example.com/`) and
     access tokens are refreshed via `POST /auth/token`
     (`grant_type=refresh_token`).
 
@@ -51,38 +50,6 @@ paths:
           headers:
             Location: { schema: { type: string } }
         "400": { $ref: "#/components/responses/Error" }
-  /api/callback/pair:
-    post:
-      operationId: pair
-      summary: Exchange a one-time QR pairing code for tokens
-      description: |
-        The code comes from the QR code shown by the integration's
-        "Pairing QR code" image (`hacallback://pair?url=<base>&code=<code>`).
-        Codes are single use, expire after 10 minutes, and become invalid after
-        5 wrong attempts. Failed attempts count towards Home Assistant's IP ban.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code, client_id]
-              properties:
-                code: { type: string }
-                client_id:
-                  type: string
-                  format: uri
-                  example: https://ha.example.com/
-      responses:
-        "200":
-          description: Tokens for the user who created the code
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Tokens" }
-        "400": { $ref: "#/components/responses/Error" }
-        "401": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/NotSetUp" }
   /api/callback/devices:
     get:
       operationId: listDevices
@@ -290,14 +257,6 @@ components:
     CallId:
       type: string
       pattern: "^[0-9a-f]{32}$"
-    Tokens:
-      type: object
-      required: [access_token, refresh_token, token_type, expires_in]
-      properties:
-        access_token: { type: string }
-        refresh_token: { type: string }
-        token_type: { type: string, const: Bearer }
-        expires_in: { type: integer, description: Seconds until the access token expires. }
     DeviceRegistration:
       type: object
       required: [device_id, name]

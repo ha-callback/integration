@@ -13,7 +13,7 @@ from custom_components.callback.assist_satellite import CallbackSatellite
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _pair_and_register,
+    _sign_in_and_register,
     _phone,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
@@ -46,7 +46,7 @@ async def test_greeting_once_per_call(
 ) -> None:
     """'Hi.' first (after the chime), and not again for the confirmation."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     await _set_greeting(hass, setup, "Hi.")
     spoken: list[str] = []
     log: list = []
@@ -96,7 +96,7 @@ async def test_app_call_starts_with_greeting(
 ) -> None:
     """Talk to Home Assistant: the greeting (a template here), then listening."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     await _set_greeting(hass, setup, "{{ 'Hello' }} there.")
     spoken: list[str] = []
     log: list = []
@@ -131,7 +131,7 @@ async def test_no_or_broken_greeting(
 ) -> None:
     """Empty means none; a broken template is skipped, the call goes ahead."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
 
     for greeting in ("", "{{ broken"):
         await _set_greeting(hass, setup, greeting)

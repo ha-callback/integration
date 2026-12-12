@@ -19,7 +19,7 @@ from custom_components.callback.const import DOMAIN
 
 from .test_call_flow import (
     FakeStream,
-    _pair_and_register,
+    _sign_in_and_register,
     fake_pipeline,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
@@ -84,7 +84,7 @@ async def _phone(client, access, call_id, log, *, answer, delay=0.0):
 @pytest.fixture
 async def phones(hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth):  # noqa: F811
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     await _register_phones(hass, client, access)
     return client, access
 

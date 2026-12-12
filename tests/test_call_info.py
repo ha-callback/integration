@@ -16,7 +16,7 @@ from custom_components.callback.call import CALL_TRIGGER
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _pair_and_register,
+    _sign_in_and_register,
     _phone,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
@@ -27,7 +27,7 @@ from .test_call_flow import (
 async def answering_phone(hass: HomeAssistant, setup, hass_admin_user, hass_client_no_auth):  # noqa: F811
     """Answers every call; returns the call_info messages it received."""
     client = await hass_client_no_auth()
-    access = await _pair_and_register(hass, setup, hass_admin_user, client)
+    access = await _sign_in_and_register(hass, setup, hass_admin_user, client)
     infos: list[dict[str, Any]] = []
     tasks: list[asyncio.Task] = []
 

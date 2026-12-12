@@ -12,15 +12,13 @@ from urllib.parse import urlencode
 from aiohttp import web
 import voluptuous as vol
 
-from homeassistant.auth.models import TOKEN_TYPE_NORMAL, User
-from homeassistant.components.auth import indieauth
+from homeassistant.auth.models import User
 from homeassistant.components.http import (
     KEY_HASS,
     KEY_HASS_REFRESH_TOKEN_ID,
     KEY_HASS_USER,
     HomeAssistantView,
 )
-from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.components.http.data_validator import RequestDataValidator
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback, valid_entity_id
@@ -41,7 +39,6 @@ from .const import (
     URL_DEVICE,
     URL_DEVICES,
     URL_OAUTH_REDIRECT,
-    URL_PAIR,
 )
 from .data import CallbackConfigEntry, PhoneDevice, home_name, is_own_build
 from .entity import phone_device_info
@@ -60,7 +57,6 @@ def async_register_views(hass: HomeAssistant) -> None:
     """Register the views (once, independent of the config entry)."""
     for view in (
         OAuthRedirectView,
-        PairView,
         DevicesView,
         DeviceView,
         StartCallView,
@@ -143,59 +139,6 @@ class OAuthRedirectView(HomeAssistantView):
                 "<!doctype html><meta charset=utf-8><title>Callback</title>"
                 f'<p><a href="{escape(target)}">Return to the Callback app</a></p>'
             ),
-        )
-
-
-class PairView(HomeAssistantView):
-    """Exchange a one-time QR pairing code for tokens."""
-
-    url = URL_PAIR
-    name = "api:callback:pair"
-    requires_auth = False
-
-    @RequestDataValidator(
-        vol.Schema({vol.Required("code"): str, vol.Required("client_id"): str})
-    )
-    async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
-        """Redeem a pairing code."""
-        hass = request.app[KEY_HASS]
-        if (entry := get_loaded_entry(hass)) is None:
-            return _not_ready()
-
-        client_id = data["client_id"]
-        if not indieauth.verify_client_id(
-            client_id, request_scheme=request.scheme, request_netloc=request.host
-        ):
-            return self.json_message("Invalid client_id", HTTPStatus.BAD_REQUEST)
-
-        user_id = entry.runtime_data.pairing.async_redeem(data["code"])
-        user = await hass.auth.async_get_user(user_id) if user_id else None
-        if user is None or not user.is_active:
-            await process_wrong_login(request)
-            return self.json_message(
-                "Invalid or expired pairing code", HTTPStatus.UNAUTHORIZED
-            )
-
-        # A normal refresh token, exactly like one from the login flow, so the
-        # app refreshes it through /auth/token either way.
-        refresh_token = await hass.auth.async_create_refresh_token(
-            user,
-            client_id=client_id,
-            client_name=CLIENT_NAME,
-            token_type=TOKEN_TYPE_NORMAL,
-        )
-        access_token = hass.auth.async_create_access_token(
-            refresh_token, request.remote
-        )
-        return self.json(
-            {
-                "access_token": access_token,
-                "refresh_token": refresh_token.token,
-                "token_type": "Bearer",
-                "expires_in": int(
-                    refresh_token.access_token_expiration.total_seconds()
-                ),
-            }
         )
 
 

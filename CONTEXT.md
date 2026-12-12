@@ -56,11 +56,11 @@ The protocol is specified in the integration repo: `spec/openapi.yaml` (HTTP)
 and `spec/asyncapi.yaml` (WebSocket). `tests/test_spec_contract.py` checks the
 code against them. Keep the spec, the integration and both apps in step.
 
-Sign-in, two ways: **OAuth** with Home Assistant's own login page (IndieAuth
+Sign-in: **OAuth** with Home Assistant's own login page (IndieAuth
 `client_id` = the Home Assistant origin + `/`, `redirect_uri` =
 `<origin>/api/callback/oauth/redirect`, which forwards to
-`hacallback://auth-callback`, PKCE S256), or **QR pairing** from the
-integration.
+`hacallback://auth-callback`, PKCE S256). QR pairing was removed in 0.18
+(its button and image entities are deleted from old installs at setup).
 
 ### Working conventions
 
@@ -101,7 +101,7 @@ custom_components/callback/
   audio.py           TTS WAV streaming to PCM, SpeechDetector (micro VAD)
   services.py        callback.announce / ask_question / start_conversation,
                      ring-first vs everyone, the ask_question dialogue
-  http.py            pairing, OAuth redirect, device registration, call API, WS;
+  http.py            OAuth redirect, device registration, call API, WS;
                      GET devices sends `relay_url` only when phones need a relay
                      (no own keys and a relay set), else phones send voip_token
                      (Apple) or fcm_token (Android);
@@ -231,6 +231,9 @@ actions is the frontend's and can't be turned off: no target means all phones.
   returns `home_id`, `home_name`, `user_name`. `PATCH
   /api/callback/devices/{id}` renames the phone or changes its satellite's
   entity id. Actions take `people` (person entities -> their users' phones).
+- 0.18.0: QR pairing removed (button, QR image, `POST /api/callback/pair`,
+  PairingManager, segno). Apps sign in with Home Assistant's login page only.
+  Old installs lose the button and image entities at setup.
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

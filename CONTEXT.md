@@ -70,7 +70,10 @@ Sign-in: **OAuth** with Home Assistant's own login page (IndieAuth
   `Co-Authored-By:` trailer.
 - Bump the integration's `manifest.json` version for user-visible changes,
   then publish a matching GitHub release (`gh release create vX.Y.Z --title
-  X.Y.Z --generate-notes`). The Marketplace offers releases; with none it
+  X.Y.Z --generate-notes`; from a cloud session, where gh's GraphQL is
+  blocked: `gh api repos/ha-callback/integration/releases -f tag_name=vX.Y.Z
+  -f name=X.Y.Z -F generate_release_notes=true`). Don't skip it: without a
+  release, users never see the new version. The Marketplace offers releases; with none it
   falls back to the latest commit. First release: v0.14.1 (2026-12-11).
 - Home Assistant APIs move fast. Check against the installed 2026.12 source,
   not memory (e.g. `async_accept_pipeline_from_satellite(..., context=...)`,
@@ -78,7 +81,7 @@ Sign-in: **OAuth** with Home Assistant's own login page (IndieAuth
 
 ## This repo
 
-The Home Assistant integration, domain `callback`, version **0.14.1**.
+The Home Assistant integration, domain `callback`, version **0.18.0**.
 Needs Home Assistant 2026.12.0+ (`hacs.json`).
 
 ```

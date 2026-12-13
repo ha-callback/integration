@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from html import escape
 from http import HTTPStatus
-import logging
 from typing import Any
 from urllib.parse import urlencode
 
-from aiohttp import web
 import voluptuous as vol
-
+from aiohttp import web
 from homeassistant.auth.models import User
 from homeassistant.components.http import (
     KEY_HASS,
@@ -23,7 +22,8 @@ from homeassistant.components.http.data_validator import RequestDataValidator
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 

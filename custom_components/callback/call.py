@@ -8,17 +8,16 @@ in step.
 from __future__ import annotations
 
 import asyncio
-from collections import deque
-from collections.abc import AsyncIterable, AsyncIterator, Callable
 import contextlib
-from contextvars import ContextVar
 import json
 import logging
 import time
+from collections import deque
+from collections.abc import AsyncIterable, AsyncIterator, Callable
+from contextvars import ContextVar
 from typing import Any
 
 from aiohttp import WSMsgType, web
-
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later

@@ -7,7 +7,6 @@ import asyncio
 from unittest.mock import patch
 
 import pytest
-
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -18,8 +17,8 @@ from custom_components.callback.data import default_subject, home_name
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _sign_in_and_register,
     _phone,
+    _sign_in_and_register,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
 )

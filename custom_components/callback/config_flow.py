@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-from yarl import URL
-
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -26,28 +24,24 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+from yarl import URL
 
 from .apns import validate_private_key
-from .data import is_own_build
-from .fcm import parse_service_account
 from .const import (
+    ANDROID_REPO_URL,
     CONF_BARGE_IN,
     CONF_BARGE_IN_SENSITIVITY,
     CONF_BUNDLE_ID,
     CONF_CALLER_NAME,
-    LEGACY_CALLER_NAME,
     CONF_FCM_SERVICE_ACCOUNT,
     CONF_GREETING,
     CONF_KEY_ID,
     CONF_LINGER,
     CONF_LISTEN_TONE,
     CONF_PRIVATE_KEY,
-    ANDROID_REPO_URL,
     CONF_RELAY_URL,
     CONF_RING_TIMEOUT,
     CONF_TEAM_ID,
-    IOS_REPO_URL,
-    RELAY_REPO_URL,
     DEFAULT_BARGE_IN,
     DEFAULT_BARGE_IN_SENSITIVITY,
     DEFAULT_CALLER_NAME,
@@ -56,9 +50,13 @@ from .const import (
     DEFAULT_LISTEN_TONE,
     DEFAULT_RING_TIMEOUT,
     DOMAIN,
+    IOS_REPO_URL,
+    LEGACY_CALLER_NAME,
     LISTEN_TONE_OPTIONS,
+    RELAY_REPO_URL,
 )
-
+from .data import is_own_build
+from .fcm import parse_service_account
 
 _APNS_FIELDS = (CONF_TEAM_ID, CONF_KEY_ID, CONF_BUNDLE_ID, CONF_PRIVATE_KEY)
 # Left empty when reconfiguring: keep the one already saved.

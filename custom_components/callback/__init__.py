@@ -6,14 +6,19 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     config_validation as cv,
+)
+from homeassistant.helpers import (
     device_registry as dr,
+)
+from homeassistant.helpers import (
     entity_registry as er,
+)
+from homeassistant.helpers import (
     instance_id,
 )
 from homeassistant.helpers.typing import ConfigType
 
 from .apns import APNsClient
-from .fcm import FCMClient, parse_service_account
 from .const import (
     CONF_BUNDLE_ID,
     CONF_FCM_SERVICE_ACCOUNT,
@@ -23,9 +28,10 @@ from .const import (
     DOMAIN,
 )
 from .data import CallbackConfigEntry, CallbackData, DeviceStore
+from .fcm import FCMClient, parse_service_account
 from .http import async_register_views
-from .status import RelayMonitor
 from .services import async_register_services
+from .status import RelayMonitor
 
 PLATFORMS = [
     Platform.ASSIST_SATELLITE,

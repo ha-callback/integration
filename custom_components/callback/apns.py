@@ -7,17 +7,16 @@ APNs only speaks HTTP/2, hence httpx2 (Home Assistant's HTTP client since
 
 from __future__ import annotations
 
-from functools import partial
 import json
 import logging
 import time
+from functools import partial
 from typing import Any
 
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
 import httpx2
 import jwt
-
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from homeassistant.core import HomeAssistant
 from homeassistant.util.ssl import get_default_context
 

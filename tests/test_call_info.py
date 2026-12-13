@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-
 from homeassistant.core import HomeAssistant
 
 from custom_components.callback.assist_satellite import CallbackSatellite
@@ -16,8 +15,8 @@ from custom_components.callback.call import CALL_TRIGGER
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _sign_in_and_register,
     _phone,
+    _sign_in_and_register,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
 )

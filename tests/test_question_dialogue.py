@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-
 from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
 from homeassistant.core import HomeAssistant, ServiceCall
 
@@ -17,8 +16,8 @@ from custom_components.callback.const import DOMAIN
 from .test_call_flow import (
     SATELLITE,
     FakeStream,
-    _sign_in_and_register,
     _phone,
+    _sign_in_and_register,
     fake_resolve,
     setup,  # noqa: F401  (fixture)
 )

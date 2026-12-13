@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from dataclasses import dataclass
 import logging
-from typing import Any
 import uuid
+from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components import tts
 from homeassistant.components.assist_pipeline import (

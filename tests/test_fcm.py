@@ -6,15 +6,14 @@ import json
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-import pytest
-from pytest_homeassistant.common import MockConfigEntry
-
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.callback.assist_satellite import CallbackSatellite
 from custom_components.callback.const import DOMAIN

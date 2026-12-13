@@ -16,7 +16,6 @@ import re
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
-
 from homeassistant.components import conversation
 from homeassistant.components.assist_pipeline import async_get_pipeline
 from homeassistant.components.assist_satellite import AssistSatelliteAnswer

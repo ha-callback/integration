@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import struct
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-import struct
 
 from homeassistant.components import tts
 from homeassistant.components.assist_pipeline.audio_enhancer import (

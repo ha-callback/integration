@@ -8,7 +8,6 @@ import json
 from unittest.mock import patch
 
 import pytest
-
 from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError

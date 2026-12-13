@@ -5,20 +5,19 @@ from __future__ import annotations
 import asyncio
 import io
 import json
-from unittest.mock import patch
 import wave
+from unittest.mock import patch
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-import pytest
-from pytest_homeassistant.common import MockConfigEntry
-
 from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
 from homeassistant.components.assist_satellite import AssistSatelliteAnnouncement
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.callback.assist_satellite import CallbackSatellite
 from custom_components.callback.const import DOMAIN

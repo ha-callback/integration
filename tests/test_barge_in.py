@@ -5,9 +5,9 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import wave
 from types import SimpleNamespace
 from unittest.mock import patch
-import wave
 
 from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
 from homeassistant.core import HomeAssistant

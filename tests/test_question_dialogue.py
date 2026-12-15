@@ -137,7 +137,7 @@ async def test_other_answer_goes_to_assistant(hass: HomeAssistant, phone) -> Non
         )
 
     with patch("custom_components.callback.services.conversation.async_converse", converse):
-        result, log, spoken = await _ask(
+        result, _log, spoken = await _ask(
             hass, client, access, ["dim them to 20 percent"], fallback_to_assistant=True
         )
 
@@ -164,7 +164,7 @@ async def test_silence_asks_again(hass: HomeAssistant, phone) -> None:
 
 async def test_no_answer_at_all(hass: HomeAssistant, phone) -> None:
     """Silence three times: ask again, list the answers, then give up."""
-    client, access, recorded = phone
+    client, access, _recorded = phone
     result, log, spoken = await _ask(hass, client, access, ["", "", ""])
 
     assert result["id"] is None
@@ -183,7 +183,7 @@ async def test_no_answer_at_all(hass: HomeAssistant, phone) -> None:
 async def test_unclear_answers_get_hints(hass: HomeAssistant, phone) -> None:
     """Unclear twice, then 'no': apologise, list the answers, then handle it."""
     client, access, recorded = phone
-    result, log, spoken = await _ask(
+    result, _log, spoken = await _ask(
         hass, client, access, ["mumble", "the weather is nice", "leave them on"]
     )
 
@@ -200,8 +200,8 @@ async def test_unclear_answers_get_hints(hass: HomeAssistant, phone) -> None:
 
 async def test_unclear_to_the_end(hass: HomeAssistant, phone) -> None:
     """Never understood: report the last words heard."""
-    client, access, recorded = phone
-    result, log, spoken = await _ask(hass, client, access, ["mumble", "hmm", "what"])
+    client, access, _recorded = phone
+    result, _log, spoken = await _ask(hass, client, access, ["mumble", "hmm", "what"])
 
     assert result["id"] is None
     assert result["sentence"] == "what"
@@ -246,7 +246,7 @@ async def test_answers_from_the_ui(hass: HomeAssistant, phone) -> None:
         },
         {"sentences": ["no"], "response": "OK, leaving them on.", "action": []},
     ]
-    result, log, spoken = await _ask(hass, client, access, ["turn them off"], answers=answers)
+    result, _log, spoken = await _ask(hass, client, access, ["turn them off"], answers=answers)
 
     assert result["id"] == "yes"  # from the first sentence
     # Blank response: confirm what was heard; then the actions, then the after.

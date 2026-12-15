@@ -139,11 +139,11 @@ class PushModeSensor(SensorEntity):
     _attr_translation_key = "push_mode"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["app_store", "own_build"]
 
     def __init__(self, entry: CallbackConfigEntry) -> None:
         """Initialize."""
         self._entry = entry
+        self._attr_options = ["app_store", "own_build"]
         self._attr_unique_id = f"{entry.entry_id}-push_mode"
         self._attr_device_info = hub_device_info(entry)
 

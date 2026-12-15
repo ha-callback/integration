@@ -43,7 +43,8 @@ def parse_service_account(text: str) -> dict[str, Any]:
             raise ValueError(f"missing {key}")
     key = load_pem_private_key(account["private_key"].encode(), password=None)
     if not isinstance(key, rsa.RSAPrivateKey):
-        raise ValueError("not an RSA key")
+        # ValueError like every other bad input here: callers catch only that.
+        raise ValueError("not an RSA key")  # noqa: TRY004
     return account
 
 

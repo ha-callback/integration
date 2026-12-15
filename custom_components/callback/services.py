@@ -250,7 +250,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def start_conversation(call: ServiceCall) -> ServiceResponse:
         sats = _async_targets(hass, call)
         for sat in sats:
-            pipeline = async_get_pipeline(hass, sat._resolve_pipeline())  # noqa: SLF001
+            pipeline = async_get_pipeline(hass, sat._resolve_pipeline())
             if pipeline.conversation_engine == conversation.HOME_ASSISTANT_AGENT:
                 raise ServiceValidationError(
                     f"{sat.entity_id} uses the built-in Assist agent, which cannot "
@@ -305,7 +305,7 @@ def async_register_services(hass: HomeAssistant) -> None:
 
 def _async_targets(hass: HomeAssistant, call: ServiceCall) -> list[CallbackSatellite]:
     """Phones selected by the call's target; all phones if there is none."""
-    from .http import get_loaded_entry  # noqa: PLC0415
+    from .http import get_loaded_entry
 
     if (entry := get_loaded_entry(hass)) is None:
         raise ServiceValidationError("Callback is not set up")
@@ -570,7 +570,7 @@ async def _async_ask_assistant(
     entity_ids: list[str],
 ) -> str:
     """Let the phone's assistant handle an answer that matched no sentence."""
-    pipeline = async_get_pipeline(hass, sat._resolve_pipeline())  # noqa: SLF001
+    pipeline = async_get_pipeline(hass, sat._resolve_pipeline())
     result = await conversation.async_converse(
         hass,
         text=sentence,

@@ -38,7 +38,7 @@ def test_websocket_messages_match_asyncapi() -> None:
 def test_http_paths_match_openapi() -> None:
     doc = yaml.safe_load((SPEC / "openapi.yaml").read_text())
     const = (COMPONENT / "const.py").read_text()
-    urls = set(re.findall(r'^URL_\w+: Final = "([^"]+)"', const, re.M))
+    urls = set(re.findall(r'^URL_\w+: Final = "([^"]+)"', const, re.MULTILINE))
     assert urls == set(doc["paths"])
 
 
@@ -52,6 +52,6 @@ def test_device_registration_fields_match_openapi() -> None:
 
     assert fields == set(schema["properties"])
     assert required == set(schema["required"])
-    platforms = re.search(r"^PLATFORMS = (\[[^\]]*\])", http, re.M)
+    platforms = re.search(r"^PLATFORMS = (\[[^\]]*\])", http, re.MULTILINE)
     assert platforms is not None
-    assert set(eval(platforms.group(1))) == set(schema["properties"]["platform"]["enum"])  # noqa: S307
+    assert set(eval(platforms.group(1))) == set(schema["properties"]["platform"]["enum"])

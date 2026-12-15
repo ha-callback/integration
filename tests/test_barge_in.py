@@ -305,7 +305,7 @@ def test_no_barge_in_when_not_playing() -> None:
     call.expect_reply = True
     with patch.object(SpeechDetector, "is_speech", fake_is_speech):
         for _ in range(60):
-            call._on_mic_audio(SPEECH)  # noqa: SLF001
+            call._on_mic_audio(SPEECH)
     assert call.stats["barge_ins"] == 0
     assert not call.barged_in
     hass.loop.close()
@@ -320,14 +320,14 @@ def test_sensitivity_levels() -> None:
     def frames_to_interrupt(level: int) -> int:
         call = CallSession(hass, "c", "d", barge_in=True, barge_in_sensitivity=level)  # type: ignore[arg-type]
         call.expect_reply = True
-        call._playing[1] = 0.0  # noqa: SLF001  (playing for a long time)
+        call._playing[1] = 0.0
         hit: list[bool] = []
         with (
             patch.object(SpeechDetector, "is_speech", fake_is_speech),
             patch.object(CallSession, "_async_barge_in", lambda self: hit.append(True)),
         ):
             for n in range(1, 200):
-                call._on_mic_audio(SPEECH)  # noqa: SLF001
+                call._on_mic_audio(SPEECH)
                 if hit:
                     return n
         return 0

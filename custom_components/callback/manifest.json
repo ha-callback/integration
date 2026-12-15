@@ -23,5 +23,5 @@
     "h2>=4.4.1"
   ],
   "single_config_entry": true,
-  "version": "0.18.0"
+  "version": "1.0.0"
 }

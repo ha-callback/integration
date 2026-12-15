@@ -25,7 +25,7 @@ CONF_GREETING: Final = "greeting"
 # The push relay for the App Store app (sent to phones that need it). Not set
 # means Callback's own relay, DEFAULT_RELAY_URL.
 CONF_RELAY_URL: Final = "relay_url"
-DEFAULT_RELAY_URL: Final = "https://test-relay.clouddotdot.com"
+DEFAULT_RELAY_URL: Final = "https://callback-relay.clouddotdot.com"
 
 # Linked from the Reconfigure screens.
 RELAY_REPO_URL: Final = "https://github.com/ha-callback/relay"

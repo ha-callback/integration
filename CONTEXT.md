@@ -80,7 +80,7 @@ Sign-in: **OAuth** with Home Assistant's own login page (IndieAuth
 
 ## This repo
 
-The Home Assistant integration, domain `callback`, version **0.18.0**.
+The Home Assistant integration, domain `callback`, version **1.0.0**.
 Needs Home Assistant 2026.12.0+ (`hacs.json`).
 
 ```
@@ -217,7 +217,7 @@ actions is the frontend's and can't be turned off: no target means all phones.
   Advanced mode for flows, `show_advanced_options` always returns True, so
   it can't hide the choice.)
 - 0.16.0: with no relay_url set, phones get DEFAULT_RELAY_URL
-  (test-relay.clouddotdot.com, const.py). Reconfigure offers Callback's
+  (callback-relay.clouddotdot.com, const.py). Reconfigure offers Callback's
   relay, your own relay, or fully local; the last two link to the app and
   relay repos (description placeholders, since hassfest rejects URLs in
   strings).
@@ -236,6 +236,10 @@ actions is the frontend's and can't be turned off: no target means all phones.
 - 0.18.0: QR pairing removed (button, QR image, `POST /api/callback/pair`,
   PairingManager, segno). Apps sign in with Home Assistant's login page only.
   Old installs lose the button and image entities at setup.
+- 1.0.0: Callback's push relay moved to Fly.io behind Cloudflare; the
+  default is now `https://callback-relay.clouddotdot.com`
+  (test-relay.clouddotdot.com still works for phones paired before). Ruff
+  clean.
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

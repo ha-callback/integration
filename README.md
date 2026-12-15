@@ -55,7 +55,7 @@ automation ──► callback.ask_question ──► Callback integration
    stays open after the last message so the next action in the same
    automation reuses the call.
 
-Phones are rung through Callback's push relay (`https://test-relay.clouddotdot.com`).
+Phones are rung through Callback's push relay (`https://callback-relay.clouddotdot.com`).
 To change that, open ⋯ → **Reconfigure** and choose:
 
 - **Callback's push relay**: the default, for the app from the App Store or

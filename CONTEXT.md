@@ -238,8 +238,8 @@ actions is the frontend's and can't be turned off: no target means all phones.
   Old installs lose the button and image entities at setup.
 - 1.0.0: Callback's push relay moved to Fly.io behind Cloudflare; the
   default is now `https://callback-relay.clouddotdot.com`
-  (test-relay.clouddotdot.com still works for phones paired before). Ruff
-  clean.
+  (test-relay.clouddotdot.com, the old one, was removed the same day;
+  phones still on it ring again once their app is opened). Ruff clean.
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

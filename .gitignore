@@ -6,3 +6,5 @@ ios/*.xcodeproj/
 ios/build/
 xcuserdata/
 .DS_Store
+.coverage
+coverage.xml

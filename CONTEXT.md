@@ -71,6 +71,10 @@ Sign-in: **OAuth** with Home Assistant's own login page (IndieAuth
 
 - Commit and push straight to `main` (no PRs so far). CI runs on every push;
   check it went green.
+- Coverage: CI runs pytest with pytest-cov, writes the line coverage to the
+  run summary and, on main, force-pushes `coverage.json` (a shields.io endpoint
+  file) to the `badges` branch for the README badge. No outside service.
+  Locally: `pytest --cov=custom_components/callback --cov-report=term`.
 - Don't add model names to commits or code. Commits end with a
   `Co-Authored-By:` trailer.
 - Bump the integration's `manifest.json` version for user-visible changes,

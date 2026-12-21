@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/ha-callback/integration/actions/workflows/validate.yml"><img src="https://github.com/ha-callback/integration/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate and test"></a>
+  <a href="https://github.com/ha-callback/integration/actions/workflows/validate.yml"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fha-callback%2Fintegration%2Fbadges%2Fcoverage.json" alt="Coverage"></a>
   <a href="https://github.com/ha-callback/integration/releases/latest"><img src="https://img.shields.io/github/v/release/ha-callback/integration?label=version" alt="Latest version"></a>
   <img src="https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18bcf2?logo=homeassistant&logoColor=white" alt="Home Assistant 2026.12 or newer">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/ha-callback/integration" alt="MIT licence"></a>

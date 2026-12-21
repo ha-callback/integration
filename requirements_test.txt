@@ -3,6 +3,8 @@ pytest-homeassistant==2026.12.0
 # habluetooth 10 dropped util.recover_adapter, which pytest-homeassistant
 # 2026.12.0 patches in every test's setup. Unpin with the next upgrade.
 habluetooth==7.2.2
+# Coverage in CI (the README badge)
+pytest-cov==7.1.0
 # The integration's own requirements (manifest.json)
 h2==4.4.1
 pyyaml

@@ -1,5 +1,8 @@
 # Upgrade pytest-homeassistant together with the minimum Home Assistant version.
 pytest-homeassistant==2026.12.0
+# habluetooth 10 dropped util.recover_adapter, which pytest-homeassistant
+# 2026.12.0 patches in every test's setup. Unpin with the next upgrade.
+habluetooth==7.2.2
 # The integration's own requirements (manifest.json)
 h2==4.4.1
 pyyaml

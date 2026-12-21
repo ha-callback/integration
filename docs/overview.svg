@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="360" viewBox="0 0 920 360" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Callback overview: Home Assistant rings a phone through the push relay and APNs or Firebase; call audio goes directly between the phone and Home Assistant.</title>
+  <defs>
+    <marker id="grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#90A4AE"/>
+    </marker>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#03A9F4"/>
+    </marker>
+  </defs>
+
+  <!-- Ringing: dashed grey -->
+  <g fill="none" stroke="#90A4AE" stroke-width="2" stroke-dasharray="7 5">
+    <path d="M230,180 H306" marker-end="url(#grey)"/>
+    <path d="M454,180 H492 V100 H526" marker-end="url(#grey)"/>
+    <path d="M492,180 V260 H526"  marker-end="url(#grey)"/>
+    <path d="M694,100 H736" marker-end="url(#grey)"/>
+    <path d="M694,260 H736" marker-end="url(#grey)"/>
+  </g>
+
+  <!-- Call audio: thick blue, straight between the phone and Home Assistant -->
+  <g fill="none" stroke="#03A9F4" stroke-width="4">
+    <path d="M130,154 V30 H818 V64" marker-start="url(#blue)" marker-end="url(#blue)"/>
+    <path d="M130,206 V330 H818 V296" marker-start="url(#blue)" marker-end="url(#blue)"/>
+  </g>
+
+  <!-- Labels -->
+  <g font-size="13" font-weight="600" text-anchor="middle" fill="#fff">
+    <rect x="240" y="150" width="52" height="22" rx="0" fill="#78909C"/>
+    <text x="266" y="166">ring</text>
+    <rect x="426" y="19" width="96" height="22" fill="#03A9F4"/>
+    <text x="474" y="35">call audio</text>
+    <rect x="426" y="319" width="96" height="22" fill="#03A9F4"/>
+    <text x="474" y="335">call audio</text>
+  </g>
+
+  <!-- Boxes -->
+  <g text-anchor="middle" font-size="15">
+    <rect x="30" y="150" width="200" height="60" fill="#03A9F4" stroke="#0288D1" stroke-width="2"/>
+    <text x="130" y="175" fill="#fff" font-weight="700">Home Assistant</text>
+    <text x="130" y="196" fill="#fff" font-size="13">Callback integration</text>
+
+    <rect x="310" y="155" width="144" height="50" fill="#607D8B" stroke="#455A64" stroke-width="2"/>
+    <text x="382" y="185" fill="#fff" font-weight="700">Push relay</text>
+
+    <rect x="530" y="70" width="164" height="60" fill="#1C1C1E" stroke="#8E8E93" stroke-width="2"/>
+    <text x="612" y="95" fill="#fff" font-weight="700">Apple Push</text>
+    <text x="612" y="116" fill="#fff" font-size="13">APNs</text>
+
+    <rect x="530" y="230" width="164" height="60" fill="#FFA000" stroke="#F57C00" stroke-width="2"/>
+    <text x="612" y="255" fill="#fff" font-weight="700">Firebase</text>
+    <text x="612" y="276" fill="#fff" font-size="13">Cloud Messaging</text>
+
+    <rect x="740" y="68" width="156" height="64" fill="#1C1C1E" stroke="#8E8E93" stroke-width="2"/>
+    <text x="818" y="95" fill="#fff" font-weight="700">iPhone, iPad,</text>
+    <text x="818" y="116" fill="#fff" font-weight="700">Vision Pro, Mac</text>
+
+    <rect x="740" y="230" width="156" height="62" fill="#3DDC84" stroke="#2BB36B" stroke-width="2"/>
+    <text x="818" y="266" fill="#073B1E" font-weight="700">Android</text>
+  </g>
+</svg>

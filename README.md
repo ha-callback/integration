@@ -1,4 +1,15 @@
-# Callback for Home Assistant
+<p align="center">
+  <img src="custom_components/callback/brand/icon@2x.png" alt="Callback logo" width="240">
+</p>
+
+<h1 align="center">Callback for Home Assistant</h1>
+
+<p align="center">
+  <a href="https://github.com/ha-callback/integration/actions/workflows/validate.yml"><img src="https://github.com/ha-callback/integration/actions/workflows/validate.yml/badge.svg?branch=main" alt="Validate and test"></a>
+  <a href="https://github.com/ha-callback/integration/releases/latest"><img src="https://img.shields.io/github/v/release/ha-callback/integration?label=version" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18bcf2?logo=homeassistant&logoColor=white" alt="Home Assistant 2026.12 or newer">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ha-callback/integration" alt="MIT licence"></a>
+</p>
 
 Home Assistant calls your phone. It rings like a real call, speaks to you
 with Home Assistant's own text-to-speech, and listens to your answer with its
@@ -18,18 +29,13 @@ the **protocol specification**. The other parts live in their own repositories:
 | [ha-callback/android](https://github.com/ha-callback/android) | App for Android (Kotlin, Jetpack Compose) |
 | [ha-callback/relay](https://github.com/ha-callback/relay) | Push relay run by the app publisher; holds the Apple and Firebase keys |
 
-```
-automation ──► callback.ask_question ──► Callback integration
-                                               │ relay token + call id
-                                               ▼
-                              push relay ──► APNs (VoIP) / FCM / APNs (Mac alert)
-                                               ▼
-                       phone rings (CallKit / Android Telecom), you answer
-                                               │ WebSocket /api/callback/calls/<id>/ws
-                   TTS audio (16 kHz PCM) ◄────┤────► microphone (16 kHz PCM)
-                                               ▼
-               Assist pipeline (STT → answer matching / conversation agent → TTS)
-```
+<p align="center">
+  <img src="docs/overview.svg" alt="Home Assistant rings a phone through the push relay and Apple Push or Firebase; call audio goes directly between the phone and Home Assistant" width="820">
+</p>
+
+Home Assistant rings a phone through the relay and Apple's or Google's push
+service. Once it rings, the phone talks to Home Assistant directly. More
+diagrams are in [`docs/architecture.md`](docs/architecture.md).
 
 ## Requirements
 

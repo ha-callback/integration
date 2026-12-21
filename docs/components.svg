@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="480" viewBox="0 0 1240 480" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Callback in detail: inside Home Assistant, automations and the Assist pipeline work with the Callback integration. It rings phones through the push relay and APNs or Firebase. Call audio goes directly between each phone and the integration.</title>
+  <defs>
+    <marker id="grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#90A4AE"/>
+    </marker>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#03A9F4"/>
+    </marker>
+  </defs>
+
+  <!-- Groups -->
+  <g fill="none" stroke="#03A9F4" stroke-width="2">
+    <rect x="20" y="140" width="430" height="240"/>
+  </g>
+  <g fill="none" stroke="#8E8E93" stroke-width="2">
+    <rect x="1040" y="50" width="180" height="210"/>
+    <rect x="1040" y="290" width="180" height="110"/>
+  </g>
+  <g font-size="13" font-weight="700" fill="#90A4AE">
+    <text x="32" y="160" fill="#03A9F4">Home Assistant</text>
+    <text x="1052" y="70">Apple devices</text>
+    <text x="1052" y="310">Android devices</text>
+  </g>
+
+  <!-- Inside Home Assistant: solid grey -->
+  <g fill="none" stroke="#90A4AE" stroke-width="2">
+    <path d="M220,205 H245 V245 H266" marker-end="url(#grey)"/>
+    <path d="M224,315 H245 V275 H266" marker-start="url(#grey)" marker-end="url(#grey)"/>
+  </g>
+
+  <!-- Ringing: dashed grey -->
+  <g fill="none" stroke="#90A4AE" stroke-width="2" stroke-dasharray="7 5">
+    <path d="M430,260 H496" marker-end="url(#grey)"/>
+    <path d="M650,260 H690 V180 H726" marker-end="url(#grey)"/>
+    <path d="M690,260 V350 H726" marker-end="url(#grey)"/>
+    <path d="M900,180 H935 V120 H1056" marker-end="url(#grey)"/>
+    <path d="M935,180 V210 H1056" marker-end="url(#grey)"/>
+    <path d="M900,350 H1056" marker-end="url(#grey)"/>
+  </g>
+
+  <!-- Call audio: thick blue -->
+  <g fill="none" stroke="#03A9F4" stroke-width="4">
+    <path d="M350,226 V25 H1130 V46" marker-start="url(#blue)" marker-end="url(#blue)"/>
+    <path d="M350,294 V455 H1130 V404" marker-start="url(#blue)" marker-end="url(#blue)"/>
+  </g>
+
+  <!-- Line labels -->
+  <g font-size="12" font-weight="600" text-anchor="middle" fill="#fff">
+    <rect x="440" y="230" width="46" height="20" fill="#78909C"/><text x="463" y="244">ring</text>
+    <rect x="958" y="90" width="68" height="20" fill="#78909C"/><text x="992" y="104">VoIP push</text>
+    <rect x="970" y="184" width="44" height="20" fill="#78909C"/><text x="992" y="198">alert</text>
+    <rect x="952" y="320" width="80" height="20" fill="#78909C"/><text x="992" y="334">high priority</text>
+    <rect x="672" y="14" width="96" height="22" fill="#03A9F4"/><text x="720" y="30">call audio</text>
+    <rect x="672" y="444" width="96" height="22" fill="#03A9F4"/><text x="720" y="460">call audio</text>
+  </g>
+
+  <!-- Boxes -->
+  <g text-anchor="middle" font-size="14" fill="#fff">
+    <rect x="40" y="175" width="180" height="60" fill="#455A64" stroke="#37474F" stroke-width="2"/>
+    <text x="130" y="200" font-weight="700">Automation or script</text>
+    <text x="130" y="220" font-size="12">callback.* actions</text>
+
+    <rect x="40" y="285" width="184" height="60" fill="#455A64" stroke="#37474F" stroke-width="2"/>
+    <text x="132" y="310" font-weight="700">Assist pipeline</text>
+    <text x="132" y="330" font-size="12">speech, TTS, AI agent</text>
+
+    <rect x="270" y="230" width="160" height="60" fill="#03A9F4" stroke="#0288D1" stroke-width="2"/>
+    <text x="350" y="255" font-weight="700">Callback</text>
+    <text x="350" y="275" font-size="12">integration</text>
+
+    <rect x="500" y="235" width="150" height="50" fill="#607D8B" stroke="#455A64" stroke-width="2"/>
+    <text x="575" y="257" font-weight="700">Push relay</text>
+    <text x="575" y="275" font-size="12">stateless</text>
+
+    <rect x="730" y="150" width="170" height="60" fill="#1C1C1E" stroke="#8E8E93" stroke-width="2"/>
+    <text x="815" y="175" font-weight="700">Apple Push</text>
+    <text x="815" y="195" font-size="12">APNs</text>
+
+    <rect x="730" y="320" width="170" height="60" fill="#FFA000" stroke="#F57C00" stroke-width="2"/>
+    <text x="815" y="345" font-weight="700">Firebase</text>
+    <text x="815" y="365" font-size="12">Cloud Messaging</text>
+
+    <rect x="1060" y="85" width="140" height="70" fill="#1C1C1E" stroke="#8E8E93" stroke-width="2"/>
+    <text x="1130" y="108" font-weight="700">iPhone, iPad,</text>
+    <text x="1130" y="126" font-weight="700">Vision Pro</text>
+    <text x="1130" y="144" font-size="12">rings with CallKit</text>
+
+    <rect x="1060" y="180" width="140" height="60" fill="#1C1C1E" stroke="#8E8E93" stroke-width="2"/>
+    <text x="1130" y="205" font-weight="700">Mac</text>
+    <text x="1130" y="225" font-size="12">time-sensitive alert</text>
+
+    <rect x="1060" y="320" width="140" height="60" fill="#3DDC84" stroke="#2BB36B" stroke-width="2"/>
+    <text x="1130" y="345" font-weight="700" fill="#073B1E">Android</text>
+    <text x="1130" y="365" font-size="12" fill="#073B1E">rings with Telecom</text>
+  </g>
+
+  <!-- Fully local note -->
+  <rect x="466" y="320" width="200" height="66" fill="none" stroke="#90A4AE" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <g font-size="12" fill="#90A4AE" text-anchor="middle">
+    <text x="566" y="342">Fully local: with your own keys,</text>
+    <text x="566" y="358">the integration pushes to APNs</text>
+    <text x="566" y="374">or Firebase itself, no relay</text>
+  </g>
+</svg>

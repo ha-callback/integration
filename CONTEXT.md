@@ -52,6 +52,11 @@ application id are still the placeholder `com.example.hacallback`.
    Sensitivity is an integration option (1–5, default 2).
 6. Audio never goes through the relay.
 
+Diagrams of the whole system (components, adding a phone, a call, how each
+repo ships) are in `docs/architecture.md`. The flowcharts are hand-drawn SVGs
+(`docs/overview.svg`, also at the top of the README, `docs/components.svg`,
+`docs/shipping.svg`); the two sequence diagrams are Mermaid. Keep them in step.
+
 The protocol is specified in the integration repo: `spec/openapi.yaml` (HTTP)
 and `spec/asyncapi.yaml` (WebSocket). `tests/test_spec_contract.py` checks the
 code against them. Keep the spec, the integration and both apps in step.

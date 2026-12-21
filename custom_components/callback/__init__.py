@@ -109,6 +109,9 @@ async def _async_reload(hass: HomeAssistant, entry: CallbackConfigEntry) -> None
 async def async_unload_entry(hass: HomeAssistant, entry: CallbackConfigEntry) -> bool:
     """Unload."""
     data = entry.runtime_data
+    for cancel in data.scheduled_test_calls.values():
+        cancel()
+    data.scheduled_test_calls.clear()
     for call in list(data.calls.values()):
         await call.async_hangup("unavailable")
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

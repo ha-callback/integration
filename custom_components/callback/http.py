@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import timedelta
 from html import escape
 from http import HTTPStatus
 from typing import Any
@@ -25,6 +26,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -32,6 +34,7 @@ from .const import (
     CONF_RELAY_URL,
     DEFAULT_RELAY_URL,
     DOMAIN,
+    MAX_TEST_CALL_DELAY,
     SIGNAL_DEVICE_ADDED,
     URL_CALL_WS,
     URL_CALLS,
@@ -39,6 +42,7 @@ from .const import (
     URL_DEVICE,
     URL_DEVICES,
     URL_OAUTH_REDIRECT,
+    URL_TEST_CALL,
 )
 from .data import CallbackConfigEntry, PhoneDevice, home_name, is_own_build
 from .entity import phone_device_info
@@ -59,6 +63,7 @@ def async_register_views(hass: HomeAssistant) -> None:
         OAuthRedirectView,
         DevicesView,
         DeviceView,
+        TestCallView,
         StartCallView,
         DeclineCallView,
         CallWebSocketView,
@@ -325,6 +330,60 @@ class DeviceView(HomeAssistantView):
         return self.json(
             {"device_id": device_id, "name": device.name, "entity_id": entity_id}
         )
+
+
+class TestCallView(HomeAssistantView):
+    """The app asks Home Assistant to call it, now or after a wait.
+
+    The wait lets the user lock the phone first, to check it rings the way a
+    real call from Home Assistant does. A new request replaces a waiting one.
+    """
+
+    url = URL_TEST_CALL
+    name = "api:callback:device:test_call"
+
+    @RequestDataValidator(
+        vol.Schema(
+            {
+                vol.Optional("delay", default=0): vol.All(
+                    int, vol.Range(min=0, max=MAX_TEST_CALL_DELAY)
+                )
+            }
+        ),
+        allow_empty=True,
+    )
+    async def post(
+        self, request: web.Request, data: dict[str, Any], device_id: str
+    ) -> web.Response:
+        """Schedule the test call."""
+        hass = request.app[KEY_HASS]
+        if (entry := get_loaded_entry(hass)) is None:
+            return _not_ready()
+        device = entry.runtime_data.devices.get(device_id)
+        if device is None:
+            return self.json_message("Unknown device", HTTPStatus.NOT_FOUND)
+        if not _may_use(request[KEY_HASS_USER], device):
+            return self.json_message("Not your device", HTTPStatus.FORBIDDEN)
+        if device_id not in entry.runtime_data.satellites:
+            return self.json_message("Phone not ready", HTTPStatus.SERVICE_UNAVAILABLE)
+
+        scheduled = entry.runtime_data.scheduled_test_calls
+        if cancel := scheduled.pop(device_id, None):
+            cancel()
+
+        async def _ring(_now: Any) -> None:
+            scheduled.pop(device_id, None)
+            if (satellite := entry.runtime_data.satellites.get(device_id)) is None:
+                return
+            try:
+                await satellite.async_test_call()
+            except HomeAssistantError as err:
+                _LOGGER.warning("Test call to %s failed: %s", device.name, err)
+
+        delay = data["delay"]
+        scheduled[device_id] = async_call_later(hass, delay, _ring)
+        ring_at = dt_util.utcnow() + timedelta(seconds=delay)
+        return self.json({"ring_at": ring_at.isoformat()}, HTTPStatus.ACCEPTED)
 
 
 class StartCallView(HomeAssistantView):

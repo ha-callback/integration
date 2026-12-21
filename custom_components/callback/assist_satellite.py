@@ -59,6 +59,7 @@ from .const import (
     DOMAIN,
     HANGUP_DELAY,
     SIGNAL_DEVICE_ADDED,
+    TEST_CALL_MESSAGE,
 )
 from .data import CallbackConfigEntry, PhoneDevice, default_subject, home_name
 from .entity import CallbackEntity
@@ -323,6 +324,18 @@ class CallbackSatellite(CallbackEntity, AssistSatelliteEntity):
         if self._call_holds or self._call is None or not self._call.active:
             return
         self._call.schedule_hangup(delay)
+
+    async def async_test_call(self) -> None:
+        """Ring the phone, say a short message and hang up."""
+        token = CALL_TRIGGER.set("test_call")
+        try:
+            await self.async_internal_announce(
+                message=TEST_CALL_MESSAGE, preannounce=False
+            )
+        finally:
+            CALL_TRIGGER.reset(token)
+        # Nothing follows a test call: end it shortly after "Goodbye".
+        self.hang_up_soon()
 
     async def async_announce(self, announcement: AssistSatelliteAnnouncement) -> None:
         """Call the phone and play the announcement."""

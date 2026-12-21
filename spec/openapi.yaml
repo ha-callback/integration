@@ -177,6 +177,38 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/NotSetUp" }
+  /api/callback/devices/{device_id}/test_call:
+    post:
+      operationId: scheduleTestCall
+      summary: Ring this phone with a test call, now or after a wait (1.1+)
+      description: |
+        Places the same call as the phone's "Test call" button in Home
+        Assistant: it rings, says a short message and hangs up. With a
+        `delay` the user has time to lock the phone first. A new request
+        replaces one that is still waiting. Older versions answer 404.
+      parameters:
+        - { name: device_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                delay: { type: integer, minimum: 0, maximum: 300, default: 0, description: Seconds to wait before ringing }
+      responses:
+        "202":
+          description: Scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ring_at]
+                properties:
+                  ring_at: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/NotSetUp" }
   /api/callback/calls:
     post:
       operationId: startCall

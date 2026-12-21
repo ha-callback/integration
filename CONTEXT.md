@@ -80,7 +80,7 @@ Sign-in: **OAuth** with Home Assistant's own login page (IndieAuth
 
 ## This repo
 
-The Home Assistant integration, domain `callback`, version **1.0.0**.
+The Home Assistant integration, domain `callback`, version **1.1.0**.
 Needs Home Assistant 2026.12.0+ (`hacs.json`).
 
 ```
@@ -108,18 +108,24 @@ custom_components/callback/
                      (no own keys and a relay set), else phones send voip_token
                      (Apple) or fcm_token (Android);
                      GET/POST devices also return the phone's satellite `entity_id`
-                     (a new phone's POST waits up to 2 s for it)
+                     (a new phone's POST waits up to 2 s for it);
+                     POST devices/{id}/test_call (1.1+, `delay` 0–300 s,
+                     answers 202 with `ring_at`): the app's "Ring me in 30
+                     seconds"; async_call_later, one waiting per phone in
+                     runtime_data.scheduled_test_calls (a new request
+                     replaces it, unload cancels it)
   push.py, apns.py,  ringing through the relay, or directly: APNs for Apple,
   fcm.py             FCM HTTP v1 for Android (service account → OAuth token)
   (call_info)        after `ready`, call.py sends `call_info` (trigger: the
                      action that placed the call via the CALL_TRIGGER contextvar,
                      plus the assistant pipeline's name/agent/STT/TTS/language)
-  data.py, status.py, sensor.py, binary_sensor.py, button.py, select.py,
+  data.py, status.py, sensor.py, binary_sensor.py, button.py (Test call, via
+  CallbackSatellite.async_test_call, shared with the test_call endpoint), select.py,
   image.py, diagnostics.py, entity.py
   services.yaml, strings.json, translations/en.json
 spec/openapi.yaml, spec/asyncapi.yaml   the app protocol (source of truth)
 examples/*.yaml                         example automations
-tests/                                  pytest, 57 tests
+tests/                                  pytest, 100 tests
 ```
 
 ## Options (Settings → Devices & services → Callback → Configure)
@@ -240,6 +246,10 @@ actions is the frontend's and can't be turned off: no target means all phones.
   default is now `https://callback-relay.clouddotdot.com`
   (test-relay.clouddotdot.com, the old one, was removed the same day;
   phones still on it ring again once their app is opened). Ruff clean.
+- 1.1.0: `POST /api/callback/devices/{id}/test_call`: the apps' "Ring me in
+  30 seconds" button on a home's page asks Home Assistant to place the
+  Test call after a wait, so the phone can be locked first. Apps show
+  "update the Callback integration (1.1.0 or newer)" on a 404/405.
 
 Earlier fixes worth knowing: TTS is synthesized before ringing (so a TTS
 failure doesn't give a silent call). `context=` must be passed explicitly to

@@ -9,7 +9,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .call import CALL_TRIGGER
 from .const import SIGNAL_DEVICE_ADDED
 from .data import CallbackConfigEntry, PhoneDevice
 from .entity import CallbackEntity
@@ -49,13 +48,4 @@ class TestCallButton(CallbackEntity, ButtonEntity):
         satellite = self._entry.runtime_data.satellites.get(self._device.device_id)
         if satellite is None:
             raise HomeAssistantError("Satellite entity is not available")
-        token = CALL_TRIGGER.set("test_call")
-        try:
-            await satellite.async_internal_announce(
-                message="This is a test call from Home Assistant. Goodbye.",
-                preannounce=False,
-            )
-        finally:
-            CALL_TRIGGER.reset(token)
-        # Nothing follows a test call: end it shortly after "Goodbye".
-        satellite.hang_up_soon()
+        await satellite.async_test_call()

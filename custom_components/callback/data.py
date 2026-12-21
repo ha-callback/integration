@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -180,6 +180,8 @@ class CallbackData:
     home_id: str = ""
     calls: dict[str, CallSession] = field(default_factory=dict)
     satellites: dict[str, CallbackSatellite] = field(default_factory=dict)
+    # Test calls the app scheduled, by device id: cancels the wait.
+    scheduled_test_calls: dict[str, Callable[[], None]] = field(default_factory=dict)
 
 
 def home_name(hass: HomeAssistant, options: Mapping[str, Any]) -> str:

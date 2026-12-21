@@ -36,6 +36,9 @@ DEFAULT_RING_TIMEOUT: Final = 30
 DEFAULT_LINGER: Final = 6
 # Pause before hanging up when nothing follows (seconds), e.g. the test call.
 HANGUP_DELAY: Final = 0.3
+TEST_CALL_MESSAGE: Final = "This is a test call from Home Assistant. Goodbye."
+# Longest wait the app may ask for before a test call (seconds).
+MAX_TEST_CALL_DELAY: Final = 300
 # Empty: the home's name from Settings > System > General (location_name).
 DEFAULT_CALLER_NAME: Final = ""
 # What versions before 0.17 stored as the default; treated as "not set".
@@ -89,6 +92,7 @@ URL_OAUTH_REDIRECT: Final = "/api/callback/oauth/redirect"
 APP_OAUTH_CALLBACK: Final = f"{APP_URL_SCHEME}://auth-callback"
 URL_DEVICES: Final = "/api/callback/devices"
 URL_DEVICE: Final = "/api/callback/devices/{device_id}"
+URL_TEST_CALL: Final = "/api/callback/devices/{device_id}/test_call"
 URL_CALLS: Final = "/api/callback/calls"
 URL_DECLINE: Final = "/api/callback/calls/{call_id}/decline"
 URL_CALL_WS: Final = "/api/callback/calls/{call_id}/ws"

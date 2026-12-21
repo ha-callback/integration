@@ -19,32 +19,29 @@ own speech-to-text.
 > "Nobody is home and the living room AC is still on. Should I turn it off?"
 > "Yes please." → AC off.
 
-This repository is the **Home Assistant integration** (install it from Home
-Assistant's Marketplace) and
-the **protocol specification**. The other parts live in their own repositories:
+Callback has two parts: **this integration**, which you add to Home Assistant,
+and the **Callback app** on your phone, from the App Store (iPhone, iPad, Mac
+and Apple Vision Pro) or Google Play (Android). Calls ring through Callback's
+own push service, so there's nothing for you to host.
 
-| Repository | What it is |
-| --- | --- |
-| **ha-callback/integration** (this one) | Custom integration + OpenAPI/AsyncAPI specs |
-| [ha-callback/ios](https://github.com/ha-callback/ios) | App for iPhone, iPad, Mac and Apple Vision Pro (SwiftUI) |
-| [ha-callback/android](https://github.com/ha-callback/android) | App for Android (Kotlin, Jetpack Compose) |
-| [ha-callback/relay](https://github.com/ha-callback/relay) | Push relay run by the app publisher; holds the Apple and Firebase keys |
+Want to run your own push relay, build the apps yourself or help out? See
+**[DEVELOPER.md](DEVELOPER.md)**.
 
 <p align="center">
   <img src="docs/overview.svg" alt="Home Assistant rings a phone through the push relay and Apple Push or Firebase; call audio goes directly between the phone and Home Assistant" width="820">
 </p>
 
-Home Assistant rings a phone through the relay and Apple's or Google's push
-service. Once it rings, the phone talks to Home Assistant directly. More
-diagrams are in [`docs/architecture.md`](docs/architecture.md).
+Your phone rings through Callback's push relay and Apple's or Google's push
+service. The call itself goes straight between your phone and Home Assistant.
 
-## Requirements
+## What you need
 
 - Home Assistant 2026.12 or newer.
-- An Assist pipeline with speech-to-text and text-to-speech (Home Assistant
+- A voice assistant with speech-to-text and text-to-speech (Home Assistant
   Cloud, or Whisper + Piper), under Settings → Voice assistants.
-- Remote access (Home Assistant Cloud or your own HTTPS URL) if you want calls
-  when you're away from home.
+- The Callback app on your phone.
+- Remote access (Home Assistant Cloud or your own HTTPS address) if you want
+  calls when you're away from home.
 
 ## Install
 
@@ -53,38 +50,23 @@ diagrams are in [`docs/architecture.md`](docs/architecture.md).
    *Integration*. Marketplace asks you to connect GitHub the first time you add
    a repository that isn't in its catalog; the connection is read-only. Then
    install **Callback** and restart Home Assistant.
-   (Manual: copy `custom_components/callback` into `config/custom_components/`.)
 2. Settings → Devices & services → Add integration → **Callback**. There's
    nothing to enter: it's set up for the Callback app from the App Store and
    Google Play.
-3. Options (⋯ → Configure): the home name phones show (empty: your home's
+3. Optional, under ⋯ → Configure: the home name phones show (empty: your home's
    name from Settings → System → General), ring time, and how long the line
    stays open after the last message so the next action in the same
    automation reuses the call.
 
-Phones are rung through Callback's push relay (`https://callback-relay.clouddotdot.com`).
-To change that, open ⋯ → **Reconfigure** and choose:
-
-- **Callback's push relay**: the default, for the app from the App Store or
-  Google Play. Nothing to enter.
-- **Your own push relay**: your own build of the app
-  ([iOS](https://github.com/ha-callback/ios),
-  [Android](https://github.com/ha-callback/android)) and a relay you
-  [run yourself](https://github.com/ha-callback/relay#deploy) on your own
-  domain. Enter the relay's address.
-- **Your own build of the app without a relay**: rung directly.
-  Enter your APNs key (for your bundle ID) and/or your Firebase service
-  account.
-
-Switching removes any saved keys and keeps your phones paired; open the
-Callback app on each phone afterwards so it registers with the new relay.
+That's all: phones ring through Callback's push relay. To use your own relay
+or your own build of the app, see [DEVELOPER.md](DEVELOPER.md#how-phones-are-rung).
 
 ## Add a phone
 
 In the app, press **Log in with Home Assistant**, enter your Home Assistant's
 address, and sign in on its own login page (two-factor codes work). The phone
-is linked to the user you sign in as. To add another home, press **+** on the
-Homes tab.
+is linked to the user you sign in as. To add another home, open the app's
+**Settings** tab and press **Add home** under Homes.
 
 Each phone becomes a device with:
 
@@ -94,6 +76,12 @@ Each phone becomes a device with:
 - **Test call** button
 
 Deleting the device in Home Assistant signs the app out.
+
+## Try it
+
+Press **Test call** on the phone's device page in Home Assistant, or **Ring me
+in 30 seconds** on the app's Settings tab. The phone rings, and when you answer
+you hear "This is a test call from Home Assistant".
 
 ## Use it in automations
 
@@ -348,58 +336,7 @@ AI agent that can control Home Assistant, it knows about every entity you've exp
 Needs the iOS app with streaming support; older app builds keep the
 turn-by-turn behaviour.
 
-## How it works
-
-- **Ringing**: the integration asks the phone's push relay to ring it. The relay
-  sends an APNs VoIP push (iPhone, iPad, Vision Pro: CallKit), an FCM
-  high-priority message (Android: Telecom + full-screen call notification),
-  or a time-sensitive notification with Answer / Decline buttons (Mac, which has
-  no CallKit). Self-built Apple apps can be pushed directly with your own APNs key.
-- **Audio**: as soon as the phone rings it connects a WebSocket to Home
-  Assistant, so Home Assistant can stop the ringing if someone else answers. After
-  you answer, Home Assistant streams TTS audio, the phone beeps when it's your
-  turn and streams the microphone (with echo cancellation). The Assist
-  pipeline's voice activity detection decides when you've finished speaking.
-- **Sign-in**: the apps open Home Assistant's own login page (OAuth with
-  PKCE, `/auth/authorize` → `/auth/token`) with the server's URL as client id,
-  so no extra hosting is needed. QR pairing was removed in 0.18.
-
-## Protocol specification
-
-The contract between this integration and the apps:
-
-- [`spec/openapi.yaml`](spec/openapi.yaml): HTTP API (device
-  registration, declining, the call WebSocket's URL). OpenAPI 3.1.
-- [`spec/asyncapi.yaml`](spec/asyncapi.yaml): messages on the call WebSocket,
-  plus the call lifecycle. AsyncAPI 3.0.
-- The relay's API is specified in the relay repository.
-
-`tests/test_spec_contract.py` fails if the integration's endpoints, registration
-fields or WebSocket messages drift from the specs. Version the specs with the
-integration's releases, and have the apps say which spec version they implement.
-
-## Development
-
-Python 3.14 is required, as for Home Assistant 2026.12.
-
-```bash
-pip install -r requirements_test.txt
-```
-
-```bash
-pytest
-```
-
-The tests sign a phone in, register phones, ring one / several / all
-of them against simulated apps over the real WebSocket, and check the
-contract with the specs. APNs, the relay and the speech engines are stubbed.
-
-Releases: Marketplace takes the integration's version from this repository's
-GitHub releases; without a release it installs the latest commit on `main`.
-Tag releases `vX.Y.Z` to match `manifest.json`. `hacs.json` keeps its name:
-Marketplace reads it (minimum Home Assistant version, display name).
-
-## Limits
+## Good to know
 
 - One call at a time per phone. An automation that targets a phone already on a
   Callback call reuses that call; a call from elsewhere is rejected as busy.
@@ -407,6 +344,12 @@ Marketplace reads it (minimum Home Assistant version, display name).
   own ring timeout even when another phone has answered.
 - Non-TTS announcements (a media URL) are downloaded and played by the phone.
 
-## License
+## For developers
+
+How it works, running your own relay, the protocol specification and the tests
+are in [DEVELOPER.md](DEVELOPER.md). Diagrams of the whole system are in
+[docs/architecture.md](docs/architecture.md).
+
+## Licence
 
 [MIT](LICENSE)

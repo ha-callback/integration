@@ -1,7 +1,10 @@
 # CONTEXT: integration
 
 Handoff notes for picking this project up in a new session. Read this first,
-then `README.md`. The other repos have their own `CONTEXT.md`.
+then `README.md` (for people using the store apps and the hosted relay) and
+`DEVELOPER.md` (own relay, fully local, how it works, the spec, tests,
+releases). Keep that split when editing them. The other repos have their own
+`CONTEXT.md`.
 
 ## The project
 
